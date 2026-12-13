@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El Oráculo — Tarot, horóscopo y rituales</title>
+<meta name="description" content="Tu carta del día, tirada de 3 cartas, Cruz Celta, horóscopo, numerología y biblioteca de rituales. Membresía $99 MXN/mes.">
+<style>
+:root{--bg:#14102b;--card:#221a45;--card2:#2b2160;--gold:#e8c476;--text:#f3efff;--muted:#b9aede;--accent:#8b5cf6;--ok:#34d399;--bad:#f87171}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{position:relative;text-align:center;padding:28px 16px 10px}
+header img.cielo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.35}
+header>*{position:relative}h1{margin:0;font-size:2.2rem;color:var(--gold);letter-spacing:1px}
+.sub{color:var(--muted);margin:6px 0 0}
+nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:14px 10px;position:sticky;top:0;background:rgba(20,16,43,.95);z-index:5}
+nav button{background:var(--card);color:var(--text);border:1px solid #453a7d;border-radius:999px;padding:8px 14px;cursor:pointer;font-size:.95rem}
+nav button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+main{max-width:880px;margin:0 auto;padding:10px 16px 60px}
+section{display:none}section.on{display:block}
+.box{background:var(--card);border:1px solid #3a2f6e;border-radius:16px;padding:18px;margin:14px 0}
+h2{color:var(--gold);margin:4px 0 10px}h3{color:var(--gold)}
+.muted{color:var(--muted)} .center{text-align:center}
+button.cta{background:var(--gold);color:#241a05;border:0;border-radius:12px;padding:12px 20px;font-size:1rem;font-weight:700;cursor:pointer}
+button.ghost{background:transparent;color:var(--gold);border:1px solid var(--gold);border-radius:12px;padding:11px 18px;cursor:pointer;font-size:1rem}
+button:disabled{opacity:.5;cursor:wait}
+input,textarea,select{width:100%;padding:12px;border-radius:10px;border:1px solid #453a7d;background:#191238;color:var(--text);font-size:1rem;margin:6px 0 12px}
+label{font-size:.9rem;color:var(--muted)}
+.carta{width:170px;max-width:60vw;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.rev{transform:rotate(180deg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.grid .item{background:var(--card2);border-radius:14px;padding:12px;text-align:center}
+.grid img{width:100%;border-radius:10px}
+.pos{font-size:.8rem;color:var(--gold);text-transform:uppercase;letter-spacing:1px}
+.precio{font-size:2rem;color:var(--gold);font-weight:800}
+.clabe{font-size:1.35rem;letter-spacing:2px;background:#191238;border:1px dashed var(--gold);border-radius:12px;padding:14px;text-align:center;word-break:break-all}
+.err{color:var(--bad)} .ok{color:var(--ok)}
+.locked{opacity:.75}
+pre{white-space:pre-wrap;font-family:inherit;line-height:1.55}
+footer{text-align:center;color:var(--muted);padding:24px;font-size:.85rem}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:8px;border-bottom:1px solid #3a2f6e;text-align:left}
+</style>
+</head>
+<body>
+<header>
+  <img class="cielo" id="cielo" alt="">
+  <h1>🔮 El Oráculo</h1>
+  <p class="sub">Tarot · Horóscopo · Numerología · Rituales</p>
+  <p class="sub" id="fecha"></p>
+  <p class="sub" id="quien"></p>
+</header>
+<nav id="nav">
+  <button data-s="hoy" class="on">Hoy</button>
+  <button data-s="tiradas">Tiradas</button>
+  <button data-s="lectura">Lectura personal</button>
+  <button data-s="rituales">Rituales</button>
+  <button data-s="numerologia">Numerología</button>
+  <button data-s="horoscopo">Horóscopo</button>
+  <button data-s="cuenta">Mi cuenta</button>
+  <button data-s="pago">Membresía</button>
+</nav>
+<main>
+  <section id="s-hoy" class="on">
+    <div class="box center">
+      <h2>Tu carta del día</h2>
+      <img class="carta" id="carta-img" alt="Carta del día">
+      <h3 id="carta-nombre"></h3>
+      <p id="carta-significado"></p>
+      <p class="muted" id="carta-consejo"></p>
+    </div>
+    <div class="box center">
+      <h2 id="luna-nombre"></h2>
+      <img class="carta" id="luna-img" alt="Fase de la luna" style="width:120px">
+      <p id="luna-texto"></p>
+      <p class="muted" id="luna-intencion"></p>
+    </div>
+    <div class="box center" id="promo">
+      <h2>Membresía El Oráculo</h2>
+      <p class="precio">$99 <small>MXN/mes</small></p>
+      <p>Tirada de 3 cartas y Cruz Celta sin límite, lectura personalizada incluida cada mes, biblioteca completa de rituales y tu numerología.</p>
+      <p class="muted">Prueba gratis 24 horas al registrarte. Lectura extra: $49 MXN.</p>
+      <button class="cta" onclick="ir('pago')">Quiero mi membresía</button>
+    </div>
+  </section>
+
+  <section id="s-tiradas">
+    <div class="box center">
+      <h2>Tiradas de tarot</h2>
+      <p class="muted">Con membresía activa o en tu prueba gratis.</p>
+      <div class="row">
+        <button class="cta" onclick="tirada('tres')">Tirada de 3 cartas</button>
+        <button class="ghost" onclick="tirada('celta')">Cruz Celta (10 cartas)</button>
+      </div>
+      <p class="err" id="tirada-err"></p>
+    </div>
+    <div class="grid" id="tirada-grid"></div>
+  </section>
+
+  <section id="s-lectura">
+    <div class="box">
+      <h2>Lectura personalizada</h2>
+      <p>Una lectura incluida cada mes con tu membresía. Si ya la usaste, la extra cuesta <strong>$49 MXN</strong>.</p>
+      <label>Tu pregunta</label>
+      <textarea id="pregunta" rows="3" maxlength="300" placeholder="Ej. ¿Qué viene para mi trabajo en los próximos meses?"></textarea>
+      <div class="row">
+        <button class="cta" onclick="lecturaIncluida()">Usar mi lectura incluida</button>
+        <button class="ghost" onclick="lecturaExtra()">Comprar lectura extra $49</button>
+      </div>
+      <p id="lectura-msg"></p>
+    </div>
+    <div class="box"><h2>Mis lecturas</h2><div id="mis-lecturas"><p class="muted">Entra a tu cuenta para verlas.</p></div></div>
+  </section>
+
+  <section id="s-rituales">
+    <div class="box"><h2>Biblioteca de rituales</h2>
+    <p class="muted">Rituales de amor, dinero, protección, trabajo y salud. Los marcados con 🔒 se abren con la membresía.</p></div>
+    <div id="rituales-lista"></div>
+  </section>
+
+  <section id="s-numerologia">
+    <div class="box center">
+      <h2>Tu número de destino</h2>
+      <div id="num-contenido"><p class="muted">Entra a tu cuenta para ver tu numerología.</p></div>
+    </div>
+  </section>
+
+  <section id="s-horoscopo">
+    <div class="box"><h2>Horóscopo de hoy</h2><div class="grid" id="horo-grid"></div></div>
+  </section>
+
+  <section id="s-cuenta">
+    <div class="box" id="login-box">
+      <h2>Entrar / Registrarme</h2>
+      <p class="muted">Solo tu correo: te enviamos un código de 6 dígitos. Al registrarte tienes <strong>24 horas gratis</strong> con todo abierto.</p>
+      <label>Correo</label><input id="email" type="email" autocomplete="email" placeholder="tucorreo@ejemplo.com">
+      <label>Tu nombre (si eres nuevo)</label><input id="nombre" type="text" placeholder="Tu nombre">
+      <label>Fecha de nacimiento (para tu signo y numerología)</label><input id="nacimiento" type="date">
+      <button class="cta" onclick="pedirCodigo()">Enviarme el código</button>
+      <div id="codigo-box" style="display:none;margin-top:16px">
+        <label>Código de 6 dígitos</label><input id="codigo" inputmode="numeric" maxlength="6" placeholder="123456">
+        <button class="cta" onclick="verificarCodigo()">Entrar</button>
+      </div>
+      <p id="login-msg"></p>
+    </div>
+    <div class="box" id="perfil-box" style="display:none">
+      <h2>Mi cuenta</h2>
+      <div id="perfil-datos"></div>
+      <label>Fecha de nacimiento</label><input id="perfil-nacimiento" type="date">
+      <div class="row">
+        <button class="ghost" onclick="guardarPerfil()">Guardar</button>
+        <button class="ghost" onclick="salir()">Cerrar sesión</button>
+      </div>
+      <p id="perfil-msg"></p>
+    </div>
+    <div class="box"><h2>Mis pagos</h2><div id="mis-pagos"><p class="muted">Sin pagos todavía.</p></div></div>
+  </section>
+
+  <section id="s-pago">
+    <div class="box center">
+      <h2>Membresía — $99 MXN/mes</h2>
+      <p>Todo abierto: tiradas sin límite, lectura personal incluida al mes, rituales completos y numerología.</p>
+      <div id="pago-membresia"></div>
+    </div>
+    <div class="box center">
+      <h2>Lectura extra — $49 MXN</h2>
+      <p>Una lectura personalizada con tu pregunta, sin membresía.</p>
+      <div id="pago-lectura"></div>
+    </div>
+    <div class="box" id="pago-estado" style="display:none"></div>
+  </section>
+
+  <section id="s-creador">
+    <div class="box" id="creador-login">
+      <h2>Panel del creador</h2>
+      <div id="creador-setup" style="display:none">
+        <p class="muted">Primera vez: crea tu PIN con tu código de fundador. Queda recordado en este aparato.</p>
+        <label>Código de fundador</label><input id="setup-code" placeholder="FUNDADOR-XXXXXX">
+        <label>Tu correo (queda gratis de por vida)</label><input id="setup-email" type="email">
+        <label>Crea tu PIN</label><input id="setup-pin" inputmode="numeric" type="password">
+        <button class="cta" onclick="crearPin()">Crear PIN y entrar</button>
+      </div>
+      <div id="creador-pin-box">
+        <label>PIN</label><input id="pin" inputmode="numeric" type="password">
+        <button class="cta" onclick="entrarPanel()">Entrar al panel</button>
+      </div>
+      <p id="creador-msg"></p>
+    </div>
+    <div class="box" id="creador-panel" style="display:none">
+      <h2>Panel del creador</h2>
+      <div id="creador-datos"></div>
+      <h3>Pagos pendientes</h3><div id="creador-pendientes"></div>
+      <h3>Ajustes de cobro</h3>
+      <label>CLABE</label><input id="aj-clabe">
+      <label>Titular</label><input id="aj-titular">
+      <label>Enlace Stripe membresía $99</label><input id="aj-stripe-m">
+      <label>Enlace Stripe lectura $49</label><input id="aj-stripe-l">
+      <label>WhatsApp</label><input id="aj-whats">
+      <button class="cta" onclick="guardarAjustes()">Guardar ajustes</button>
+      <p id="aj-msg"></p>
+    </div>
+  </section>
+</main>
+<footer>El Oráculo · Entretenimiento y reflexión personal. Las lecturas no sustituyen consejo médico, legal o financiero.<br>
+<a href="#" onclick="ir('creador');return false" style="color:var(--muted)">Panel del creador</a></footer>
+
+<script src="/img.js"></script>
+<script>
+const $=(id)=>document.getElementById(id);
+let STATE=null,PROFILE=null,PIN=localStorage.getItem('oraculo_pin')||'';
+const img=(id)=>window.IMG[id]||'';
+async function api(path,opts={}){
+  const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opts});
+  const d=await r.json().catch(()=>({ok:false,error:'Error de conexión'}));
+  if(!r.ok&&d.ok!==true)throw new Error(d.error||'Error');
+  return d;
+}
+function ir(s){
+  document.querySelectorAll('main section').forEach(x=>x.classList.remove('on'));
+  $('s-'+s).classList.add('on');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
+  window.scrollTo({top:0,behavior:'smooth'});
+  if(s==='rituales')cargarRituales();
+  if(s==='numerologia')cargarNumerologia();
+  if(s==='lectura'||s==='cuenta')cargarMisCosas();
+  if(s==='creador')prepararCreador();
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>ir(b.dataset.s));
+
+function pagoHTML(kind,precio,stripe){
+  const p=STATE.payment;
+  let h='';
+  if(stripe)h+=`<div class="row"><button class="cta" onclick="comprar('${kind}','stripe')">💳 Pagar con tarjeta $${precio}</button></div>`;
+  else h+=`<p class="muted">Pago con tarjeta: muy pronto. Por ahora paga por transferencia:</p>`;
+  if(p.clabe){
+    h+=`<p>Transferencia SPEI — monto exacto <strong>$${precio} MXN</strong>, concepto <strong>«${p.concepto}»</strong></p>
+    <div class="clabe">${p.clabe}</div>
+    ${p.titular?`<p class="muted">Titular: ${p.titular}</p>`:''}
+    <div class="row"><button class="ghost" onclick="copiarClabe(this)">Copiar CLABE</button>
+    <button class="cta" onclick="comprar('${kind}','spei')">Ya transferí / voy a transferir</button></div>
+    <p class="muted">Tu acceso se activa solo en minutos al detectarse el pago.</p>`;
+  }else{
+    h+=`<p class="muted">Transferencia: escríbenos por WhatsApp y te pasamos los datos.</p>`;
+  }
+  h+=`<p><a style="color:var(--gold)" target="_blank" href="https://wa.me/52${p.whatsapp}?text=${encodeURIComponent('Hola, quiero pagar El Oráculo ('+kind+')')}">Dudas por WhatsApp</a></p>`;
+  return h;
+}
+function copiarClabe(btn){
+  navigator.clipboard.writeText(STATE.payment.clabe).then(()=>{btn.textContent='¡CLABE copiada!';});
+}
+async function comprar(kind,method){
+  if(!PROFILE){ir('cuenta');$('login-msg').textContent='Primero entra con tu correo para que tu pago se ligue a tu cuenta.';return;}
+  const body={kind,method};
+  if(kind==='lectura'){
+    body.question=$('pregunta').value.trim();
+    if(body.question.length<5){ir('lectura');$('lectura-msg').innerHTML='<span class="err">Escribe tu pregunta primero.</span>';return;}
+  }
+  try{
+    const d=await api('/api/checkout',{method:'POST',body:JSON.stringify(body)});
+    if(method==='stripe'&&d.stripeLink)window.open(d.stripeLink,'_blank');
+    const box=$('pago-estado');box.style.display='block';ir('pago');
+    box.innerHTML=`<h2>Tu pago ${d.folio}</h2><p>${d.note}</p>
+      ${d.clabe?`<div class="clabe">${d.clabe}</div><p class="center">Concepto: <strong>«${d.concepto}»</strong> · Monto: <strong>$${d.amount} MXN</strong></p>
+      <div class="row"><button class="ghost" onclick="navigator.clipboard.writeText('${d.clabe}')">Copiar CLABE</button></div>`:''}
+      <p id="estado-pago" class="muted center">Esperando tu pago… esta pantalla se actualiza sola.</p>`;
+    vigilarPago(d.folio);
+  }catch(e){alert(e.message);}
+}
+function vigilarPago(folio){
+  const t=setInterval(async()=>{
+    try{
+      const d=await api('/api/payments/'+folio+'/status');
+      if(d.status==='confirmed'){
+        clearInterval(t);
+        $('estado-pago').innerHTML='<span class="ok">✅ ¡Pago confirmado! Tu acceso ya está activo.</span>';
+        PROFILE=d.profile;pintarPerfil();
+      }else if(d.status==='rejected'){
+        clearInterval(t);
+        $('estado-pago').innerHTML='<span class="err">El pago no se pudo confirmar. Escríbenos por WhatsApp.</span>';
+      }
+    }catch(e){clearInterval(t);}
+  },8000);
+}
+
+async function pedirCodigo(){
+  const email=$('email').value.trim();
+  try{
+    const d=await api('/api/auth/request-code',{method:'POST',body:JSON.stringify({email})});
+    $('codigo-box').style.display='block';
+    $('login-msg').textContent=d.message+(d.devCode?' (prueba local: '+d.devCode+')':'');
+  }catch(e){$('login-msg').innerHTML='<span class="err">'+e.message+'</span>';}
+}
+async function verificarCodigo(){
+  try{
+    const d=await api('/api/auth/verify-code',{method:'POST',body:JSON.stringify({
+      email:$('email').value.trim(),code:$('codigo').value.trim(),
+      name:$('nombre').value.trim(),birthDate:$('nacimiento').value||undefined})});
+    PROFILE=d.profile;pintarPerfil();
+    $('login-msg').innerHTML='<span class="ok">¡Bienvenido! Tienes 24 horas gratis con todo abierto.</span>';
+  }catch(e){$('login-msg').innerHTML='<span class="err">'+e.message+'</span>';}
+}
+async function salir(){await api('/api/auth/logout',{method:'POST',body:'{}'});PROFILE=null;pintarPerfil();}
+async function guardarPerfil(){
+  try{
+    const d=await api('/api/profile',{method:'POST',body:JSON.stringify({birthDate:$('perfil-nacimiento').value})});
+    PROFILE=d.profile;pintarPerfil();$('perfil-msg').innerHTML='<span class="ok">Guardado.</span>';
+  }catch(e){$('perfil-msg').innerHTML='<span class="err">'+e.message+'</span>';}
+}
+function pintarPerfil(){
+  $('login-box').style.display=PROFILE?'none':'block';
+  $('perfil-box').style.display=PROFILE?'block':'none';
+  $('quien').textContent=PROFILE?('Hola, '+(PROFILE.name||PROFILE.email)+(PROFILE.isFounder?' · Fundador 👑':PROFILE.isMember?' · Membresía activa ✨':'')):'';
+  if(PROFILE){
+    const hasta=PROFILE.memberUntil?new Date(PROFILE.memberUntil).toLocaleDateString('es-MX'):'—';
+    const prueba=PROFILE.trialUntil&&new Date(PROFILE.trialUntil)>new Date()
+      ?'Prueba gratis hasta: '+new Date(PROFILE.trialUntil).toLocaleString('es-MX'):'';
+    $('perfil-datos').innerHTML=`<p><strong>${PROFILE.name||''}</strong> ${PROFILE.email}</p>
+      <p>Signo: ${PROFILE.sign||'—'} · Membresía hasta: ${PROFILE.isFounder?'de por vida 👑':hasta}</p>
+      <p class="muted">${prueba}</p>
+      <p>Lectura incluida del mes: ${PROFILE.includedReadingAvailable?'disponible ✨':'ya usada'}</p>`;
+    if(PROFILE.birthDate)$('perfil-nacimiento').value=PROFILE.birthDate;
+  }
+}
+
+async function tirada(type){
+  if(!PROFILE){ir('cuenta');return;}
+  $('tirada-err').textContent='';
+  try{
+    const d=await api('/api/spread',{method:'POST',body:JSON.stringify({type})});
+    if(d.needsMembership){$('tirada-err').textContent='Necesitas la membresía ($99/mes) o tu prueba gratis.';ir('pago');return;}
+    $('tirada-grid').innerHTML=d.reading.cards.map(c=>`
+      <div class="item"><div class="pos">${c.position}</div>
+      <img src="${img(c.id)}" class="${c.reversed?'rev':''}" alt="${c.name}">
+      <h3>${c.name}${c.reversed?' (al revés)':''}</h3><p>${c.meaning}</p>
+      <p class="muted">${c.advice}</p></div>`).join('');
+  }catch(e){$('tirada-err').textContent=e.message;}
+}
+async function lecturaIncluida(){
+  if(!PROFILE){ir('cuenta');return;}
+  try{
+    const d=await api('/api/personal-reading',{method:'POST',body:JSON.stringify({question:$('pregunta').value.trim()})});
+    if(d.status==='lista'){$('lectura-msg').innerHTML='<span class="ok">Tu lectura está lista, abajo en Mis lecturas.</span>';cargarMisCosas();}
+    else if(d.status==='ya_usada')$('lectura-msg').textContent='Ya usaste tu lectura incluida de este mes. La extra cuesta $49.';
+    else{$('lectura-msg').textContent='Necesitas la membresía para la lectura incluida.';ir('pago');}
+  }catch(e){$('lectura-msg').innerHTML='<span class="err">'+e.message+'</span>';}
+}
+function lecturaExtra(){ir('pago');}
+async function cargarMisCosas(){
+  if(!PROFILE)return;
+  try{
+    const d=await api('/api/my-stuff');
+    $('mis-lecturas').innerHTML=d.readings.length?d.readings.map(r=>`
+      <div class="box" style="background:var(--card2)">
+      <p class="pos">${r.type} · ${new Date(r.createdAt).toLocaleString('es-MX')}</p>
+      ${r.question?`<p><em>«${r.question}»</em></p>`:''}
+      <div class="grid">${r.cards.map(c=>`<div class="item"><div class="pos">${c.position}</div>
+        <img src="${img(c.id)}" class="${c.reversed?'rev':''}" alt="${c.name}"><h3>${c.name}</h3><p>${c.meaning}</p></div>`).join('')}</div>
+      ${r.text?`<pre>${r.text}</pre>`:''}</div>`).join('')
+      :'<p class="muted">Aún no tienes lecturas.</p>';
+    $('mis-pagos').innerHTML=d.payments.length?
+      '<table><tr><th>Folio</th><th>Concepto</th><th>Monto</th><th>Estado</th></tr>'+
+      d.payments.map(p=>`<tr><td>${p.folio}</td><td>${p.kind}</td><td>$${p.amount}</td><td>${p.status}</td></tr>`).join('')+'</table>'
+      :'<p class="muted">Sin pagos todavía.</p>';
+  }catch(e){}
+}
+const INTENCION_IMG={amor:'amor',dinero:'dinero',proteccion:'proteccion',trabajo:'trabajo',salud:'salud'};
+async function cargarRituales(){
+  const d=await api('/api/rituals');
+  $('rituales-lista').innerHTML=d.rituals.map(r=>`
+    <div class="box ${r.locked?'locked':''}">
+      <div class="row" style="justify-content:flex-start;align-items:center">
+        <img src="${img(r.id)||img(INTENCION_IMG[r.intention]||'')}" style="width:90px;border-radius:10px" alt="">
+        <div><h3 style="margin:0">${r.locked?'🔒 ':''}${r.title}</h3>
+        <p class="muted" style="margin:4px 0">${r.intention} · ${r.moon} · ${r.time}${r.free?' · Gratis':''}</p></div>
+      </div>
+      ${r.locked?'<p class="muted">Este ritual se abre con la membresía de $99/mes.</p>'
+        :`<p><strong>Materiales:</strong> ${r.materials.join(', ')}</p>
+          <ol>${r.steps.map(s=>`<li>${s}</li>`).join('')}</ol>`}
+    </div>`).join('');
+}
+async function cargarNumerologia(){
+  if(!PROFILE){$('num-contenido').innerHTML='<p class="muted">Entra a tu cuenta para ver tu numerología.</p>';return;}
+  try{
+    const d=await api('/api/numerology');
+    if(d.locked)$('num-contenido').innerHTML='<p>Tu numerología se abre con la membresía de $99/mes.</p><button class="cta" onclick="ir(\'pago\')">Quiero mi membresía</button>';
+    else if(!d.hasBirthDate)$('num-contenido').innerHTML='<p>Guarda tu fecha de nacimiento en Mi cuenta para calcular tu número.</p>';
+    else $('num-contenido').innerHTML=`<p class="precio" style="font-size:4rem;margin:0">${d.numero}</p>
+      <h3>${d.titulo||''}</h3><p>${d.texto||''}</p>
+      <p><strong>Tu fuerte:</strong> ${d.fuerte||''}</p><p><strong>A cuidar:</strong> ${d.cuidado||''}</p>`;
+  }catch(e){$('num-contenido').textContent=e.message;}
+}
+
+// Panel del creador
+function prepararCreador(){
+  $('creador-setup').style.display=STATE&&!STATE.pinSet?'block':'none';
+  $('creador-pin-box').style.display=STATE&&!STATE.pinSet?'none':'block';
+  if(PIN&&STATE&&STATE.pinSet){$('pin').value=PIN;entrarPanel();}
+}
+async function crearPin(){
+  try{
+    const d=await api('/api/creator/set-pin',{method:'POST',body:JSON.stringify({
+      setupCode:$('setup-code').value.trim(),pin:$('setup-pin').value.trim(),
+      email:$('setup-email').value.trim()})});
+    PIN=$('setup-pin').value.trim();localStorage.setItem('oraculo_pin',PIN);
+    if(d.profile){PROFILE=d.profile;pintarPerfil();}
+    STATE.pinSet=true;prepararCreador();
+  }catch(e){$('creador-msg').innerHTML='<span class="err">'+e.message+'</span>';}
+}
+async function entrarPanel(){
+  PIN=$('pin').value.trim()||PIN;
+  try{
+    await api('/api/creator/login',{method:'POST',body:JSON.stringify({pin:PIN})});
+    localStorage.setItem('oraculo_pin',PIN);
+    const d=await api('/api/creator/data',{method:'POST',body:JSON.stringify({pin:PIN})});
+    $('creador-panel').style.display='block';
+    $('creador-datos').innerHTML=`<p>Usuarios: <strong>${d.totalUsers}</strong> · Miembros activos: <strong>${d.activeMembers}</strong> · Ingresos confirmados: <strong>$${d.revenueMxn} MXN</strong></p>
+      <p class="muted">Correo (Brevo): ${d.mailConfigured?'configurado ✅':'sin configurar ⚠️'}</p>`;
+    $('creador-pendientes').innerHTML=d.pending.length?
+      '<table><tr><th>Folio</th><th>Cliente</th><th>Tipo</th><th>Monto</th><th></th></tr>'+
+      d.pending.map(p=>`<tr><td>${p.folio}</td><td>${p.name} ${p.email}${p.question?'<br><em>'+p.question+'</em>':''}</td>
+        <td>${p.kind} (${p.method||''})</td><td>$${p.amount}</td>
+        <td><button class="ghost" onclick="decidir(${p.id},true)">Confirmar</button>
+        <button class="ghost" onclick="decidir(${p.id},false)">Rechazar</button></td></tr>`).join('')+'</table>'
+      :'<p class="muted">Sin pagos pendientes.</p>';
+    $('aj-clabe').value=d.payment.clabe||'';$('aj-titular').value=d.payment.titular||'';
+    $('aj-stripe-m').value=d.payment.stripeMembresia||'';$('aj-stripe-l').value=d.payment.stripeLectura||'';
+    $('aj-whats').value=d.payment.whatsapp||'';
+  }catch(e){$('creador-msg').innerHTML='<span class="err">'+e.message+'</span>';}
+}
+async function decidir(id,approve){
+  await api('/api/creator/decide-payment',{method:'POST',body:JSON.stringify({pin:PIN,paymentId:id,approve})});
+  entrarPanel();
+}
+async function guardarAjustes(){
+  try{
+    await api('/api/creator/settings',{method:'POST',body:JSON.stringify({pin:PIN,
+      clabe:$('aj-clabe').value,titular:$('aj-titular').value,
+      stripeMembresia:$('aj-stripe-m').value,stripeLectura:$('aj-stripe-l').value,
+      whatsapp:$('aj-whats').value})});
+    $('aj-msg').innerHTML='<span class="ok">Ajustes guardados.</span>';cargarEstado();
+  }catch(e){$('aj-msg').innerHTML='<span class="err">'+e.message+'</span>';}
+}
+
+async function cargarEstado(){
+  STATE=await api('/api/state');
+  PROFILE=STATE.profile;pintarPerfil();
+  $('pago-membresia').innerHTML=pagoHTML('membresia',99,STATE.payment.stripeMembresia);
+  $('pago-lectura').innerHTML=pagoHTML('lectura',49,STATE.payment.stripeLectura);
+}
+async function inicio(){
+  $('cielo').src=img('_cielo');
+  await cargarEstado();
+  const t=await api('/api/today');
+  $('fecha').textContent=t.dateLabel;
+  $('carta-img').src=img(t.dailyCard.id);
+  $('carta-img').className='carta'+(t.dailyCard.reversed?' rev':'');
+  $('carta-nombre').textContent=t.dailyCard.name+(t.dailyCard.reversed?' (al revés)':'');
+  $('carta-significado').textContent=t.dailyCard.meaning;
+  $('carta-consejo').textContent=t.dailyCard.advice;
+  $('luna-nombre').textContent=t.moon.glyph+' '+t.moon.name;
+  $('luna-img').src=img(t.moon.id);
+  $('luna-texto').textContent=t.moon.text;
+  $('luna-intencion').textContent='Intención: '+t.moon.intention+' · Iluminación: '+Math.round(t.moon.illumination)+'%';
+  $('horo-grid').innerHTML=t.horoscopes.map(h=>`
+    <div class="item"><img src="${img(h.signId)}" alt="${h.name}">
+    <h3>${h.glyph} ${h.name}</h3><p class="muted">${h.dates} · ${h.element}</p>
+    <p>${h.text}</p><p class="muted">Número de la suerte: ${h.luckyNumber} · Color: ${h.luckyColor}</p></div>`).join('');
+}
+inicio();
+</script>
+</body>
+</html>

@@ -1,0 +1,749 @@
+// El Oráculo — servidor Express (versión pública para Render + Neon).
+// Carta diaria, tirada de 3 cartas, Cruz Celta, biblioteca de rituales,
+// numerología y horóscopo (contenido completo del espacio original).
+// Membresía $99 MXN/mes y lectura extra $49: tarjeta con enlaces Stripe
+// por entorno (STRIPE_LINK_MEMBRESIA / STRIPE_LINK_LECTURA) y transferencia
+// CLABE visible en la misma pantalla, concepto «oraculo», detección SPEI
+// leyendo Gmail. Registro correo + código de 6 dígitos (Brevo), cookie de
+// sesión HttpOnly 90 días, prueba gratuita 24 horas. Fundador: acceso
+// total gratis de por vida, PIN creado con su código de fundador y
+// recordado en su aparato; panel del creador privado solo con ese PIN.
+import express from "express";
+import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createStore } from "./store.js";
+import { pollSpeiNotices } from "./gmail.js";
+import {
+  DECK, HOROSCOPE_TEXTS, LUCKY_COLORS, NUMEROS, RITUALS, SIGNS, SUIT_LABEL,
+  lifePathNumber, moonPhase, pickFrom, seedHash,
+} from "./content.js";
+
+const WHATSAPP = "9981838125";
+const PRICE_MEMBER = 99;
+const PRICE_READING = 49;
+const CONCEPTO = "oraculo";
+const SESSION_DAYS = 90;
+const FOUNDER_SESSION_DAYS = 3650;
+const LOGIN_CODE_MINUTES = 30;
+const LOGIN_CODE_MAX_ATTEMPTS = 5;
+
+const app = express();
+const store = createStore();
+app.set("trust proxy", 1);
+
+// ---------- Utilidades ----------
+const wrap = (fn) => (req, res, next) => { fn(req, res).catch(next); };
+function bad(res, status, message) {
+  res.status(status).json({ ok: false, error: message });
+}
+const isValidEmail = (e) => typeof e === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
+const normEmail = (e) => e.trim().toLowerCase();
+const daysFromNow = (d) => new Date(Date.now() + d * 86400000).toISOString();
+
+function hashSecret(secret) {
+  const salt = randomBytes(16).toString("hex");
+  return `scrypt:${salt}:${scryptSync(secret, salt, 64).toString("hex")}`;
+}
+function verifySecret(secret, stored) {
+  if (!stored) return false;
+  const parts = String(stored).split(":");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const hash = scryptSync(secret, parts[1], 64);
+  const expected = Buffer.from(parts[2], "hex");
+  return hash.length === expected.length && timingSafeEqual(hash, expected);
+}
+const hashToken = (t) => createHash("sha256").update(t).digest("hex");
+const newFolio = () => {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `OR-${String(d.getFullYear()).slice(2)}${p(d.getMonth() + 1)}${p(d.getDate())}-${randomInt(1000, 10000)}`;
+};
+
+// ---------- Correo por Brevo ----------
+const brevoKey = process.env.BREVO_API_KEY ?? "";
+const brevoSender = process.env.BREVO_SENDER ?? process.env.BREVO_SENDER_EMAIL ?? "";
+const mailConfigured = () => brevoKey.length > 0 && brevoSender.length > 0;
+async function sendEmail(to, subject, html, text) {
+  if (!mailConfigured()) {
+    console.warn("[mail] Sin BREVO_API_KEY/BREVO_SENDER: correo no enviado.");
+    return false;
+  }
+  try {
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "api-key": brevoKey },
+      body: JSON.stringify({
+        sender: { email: brevoSender, name: "El Oráculo" },
+        to: [{ email: to }],
+        subject, htmlContent: html, textContent: text,
+      }),
+    });
+    if (!res.ok) {
+      console.error(`[mail] Brevo ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("[mail] Error enviando correo:", err.message);
+    return false;
+  }
+}
+const sendLoginCodeEmail = (to, code) => sendEmail(
+  to,
+  `Tu código de acceso — El Oráculo (${code})`,
+  `<p>Hola,</p><p>Tu código para entrar a El Oráculo es:</p><p style="font-size:28px;font-weight:bold;letter-spacing:4px">${code}</p><p>Vence en 30 minutos. Si no lo pediste, ignora este correo.</p>`,
+  `Hola,\n\nTu código para entrar a El Oráculo es: ${code}\n\nVence en 30 minutos. Si no lo pediste, ignora este correo.`,
+);
+const sendAccessEmail = (to, what) => {
+  const base = process.env.PUBLIC_BASE_URL ?? "https://el-oraculo.onrender.com";
+  return sendEmail(
+    to,
+    "Tu acceso quedó activo — El Oráculo",
+    `<p>Hola,</p><p>Tu pago de <strong>${what}</strong> quedó confirmado y tu acceso a El Oráculo ya está activo.</p><p>Entra en <a href="${base}">${base}</a> con tu correo: te llega un código de 6 dígitos y tu sesión queda guardada en tu teléfono.</p>`,
+    `Hola,\n\nTu pago de ${what} quedó confirmado y tu acceso a El Oráculo ya está activo.\n\nEntra en ${base} con tu correo.`,
+  );
+};
+
+// ---------- Fechas y contenido diario ----------
+function cancunToday() {
+  const now = new Date();
+  const key = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Cancun", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(now);
+  const label = new Intl.DateTimeFormat("es-MX", {
+    timeZone: "America/Cancun", weekday: "long", day: "numeric", month: "long", year: "numeric",
+  }).format(now);
+  return { key, label };
+}
+const monthKey = () => cancunToday().key.slice(0, 7);
+
+function signFromBirthDate(birthDate) {
+  const parts = String(birthDate).split("-").map(Number);
+  const m = parts[1] ?? 0; const d = parts[2] ?? 0;
+  if (!m || !d) return null;
+  const table = [
+    [1, 19, "capricornio"], [2, 18, "acuario"], [3, 20, "piscis"], [4, 19, "aries"],
+    [5, 20, "tauro"], [6, 20, "geminis"], [7, 22, "cancer"], [8, 22, "leo"],
+    [9, 22, "virgo"], [10, 22, "libra"], [11, 21, "escorpio"], [12, 21, "sagitario"],
+    [12, 31, "capricornio"],
+  ];
+  for (const [tm, td, sign] of table) {
+    if (m < tm || (m === tm && d <= td)) return sign;
+  }
+  return "capricornio";
+}
+
+function cardOut(card, reversed) {
+  return {
+    id: card.id, name: card.name, arcana: card.arcana,
+    suitLabel: SUIT_LABEL[card.arcana] ?? card.arcana, rank: card.rank,
+    glyph: card.glyph, reversed,
+    meaning: reversed ? card.reversed : card.upright, advice: card.advice,
+  };
+}
+const POSITIONS_3 = ["Pasado", "Presente", "Futuro"];
+const POSITIONS_CELTA = [
+  "La situación", "Lo que cruza", "Lo que piensas", "La raíz",
+  "El pasado cercano", "Lo que viene", "Tu actitud", "Tu entorno",
+  "Tus esperanzas y miedos", "El resultado",
+];
+function drawCards(count, positions) {
+  const pool = [...DECK];
+  const drawn = [];
+  for (let i = 0; i < count; i++) {
+    const idx = Math.floor(Math.random() * pool.length);
+    const card = pool.splice(idx, 1)[0];
+    drawn.push({ cardId: card.id, reversed: Math.random() < 0.3, position: positions[i] ?? `Carta ${i + 1}` });
+  }
+  return drawn;
+}
+const drawnOut = (drawn) => drawn.map((d) => {
+  const card = DECK.find((c) => c.id === d.cardId) ?? DECK[0];
+  return { position: d.position, ...cardOut(card, d.reversed) };
+});
+function composePersonalReading(question, drawn) {
+  const parts = [`Tu pregunta fue: «${question}». Las cartas responden en tres partes.`];
+  const labels = ["Lo que traes", "Lo que se mueve", "El consejo"];
+  drawn.forEach((d, i) => {
+    const card = DECK.find((c) => c.id === d.cardId) ?? DECK[0];
+    parts.push(`${labels[i] ?? "La carta"} — ${card.name}${d.reversed ? " (al revés)" : ""}: ${d.reversed ? card.reversed : card.upright}`);
+  });
+  const last = DECK.find((c) => c.id === drawn[2]?.cardId) ?? DECK[0];
+  parts.push(`Para cerrar: ${last.advice} Confía en tu proceso y da el primer paso esta misma semana.`);
+  return parts.join("\n\n");
+}
+async function createPersonalReading(accountId, question) {
+  const drawn = drawCards(3, POSITIONS_3);
+  const row = await store.createReading({
+    accountId, type: "personalizada", question,
+    cardsJson: JSON.stringify(drawn), text: composePersonalReading(question, drawn),
+  });
+  return row.id;
+}
+
+// ---------- Membresía ----------
+const isMember = (a) => Boolean(a) && (
+  a.freeForever ||
+  (a.memberUntil && new Date(a.memberUntil).getTime() > Date.now()) ||
+  (a.trialUntil && new Date(a.trialUntil).getTime() > Date.now())
+);
+function profileOf(a) {
+  const member = isMember(a);
+  return {
+    email: a.email, name: a.name, birthDate: a.birthDate, sign: a.sign,
+    isFounder: a.freeForever, isMember: member,
+    memberUntil: a.memberUntil, trialUntil: a.trialUntil,
+    includedReadingAvailable: member && a.includedReadingMonth !== monthKey(),
+  };
+}
+
+// ---------- Sesión (cookie HttpOnly 90 días; fundador ~10 años) ----------
+const SESSION_COOKIE = "oraculo_token";
+function requestToken(req) {
+  const header = String(req.headers.authorization ?? "");
+  if (header.startsWith("Bearer ") && header.slice(7)) return header.slice(7);
+  for (const part of String(req.headers.cookie ?? "").split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === SESSION_COOKIE && rest.length) {
+      try { return decodeURIComponent(rest.join("=")); } catch { return rest.join("="); }
+    }
+  }
+  return "";
+}
+function setSessionCookie(req, res, token, days) {
+  const https = req.secure || String(req.headers["x-forwarded-proto"] ?? "").includes("https");
+  res.setHeader("Set-Cookie",
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${days * 86400}; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`);
+}
+async function startSession(req, res, account) {
+  const token = randomBytes(32).toString("hex");
+  const days = account.freeForever ? FOUNDER_SESSION_DAYS : SESSION_DAYS;
+  await store.createSession(account.id, hashToken(token), daysFromNow(days));
+  setSessionCookie(req, res, token, days);
+  return token;
+}
+async function currentAccount(req, res) {
+  const token = requestToken(req);
+  if (!token) return null;
+  const account = await store.getAccountBySessionHash(hashToken(token));
+  if (!account || (account.sessionExpiresAt && new Date(account.sessionExpiresAt).getTime() < Date.now())) {
+    return null;
+  }
+  const daysLeft = account.sessionExpiresAt
+    ? (new Date(account.sessionExpiresAt).getTime() - Date.now()) / 86400000 : 0;
+  if (daysLeft < 45) {
+    const days = account.freeForever ? FOUNDER_SESSION_DAYS : SESSION_DAYS;
+    await store.touchSession(hashToken(token), daysFromNow(days)).catch(() => undefined);
+    setSessionCookie(req, res, token, days);
+  }
+  return account;
+}
+async function requireAccount(req, res) {
+  const account = await currentAccount(req, res);
+  if (!account) bad(res, 401, "Inicia sesión para continuar.");
+  return account;
+}
+
+// ---------- Ajustes / pago ----------
+async function loadSettings() {
+  const map = await store.getAllSettings();
+  return {
+    clabe: (map.get("clabe") ?? "") || (process.env.CLABE_CUENTA ?? process.env.PAYMENT_CLABE ?? ""),
+    titular: (map.get("titular") ?? "") || (process.env.CLABE_TITULAR ?? ""),
+    whatsapp: map.get("whatsapp") ?? WHATSAPP,
+    stripeMembresia: (map.get("stripe_membresia") ?? "") || (process.env.STRIPE_LINK_MEMBRESIA ?? ""),
+    stripeLectura: (map.get("stripe_lectura") ?? "") || (process.env.STRIPE_LINK_LECTURA ?? ""),
+    pinSet: Boolean(map.get("pin_hash")),
+    pinHash: map.get("pin_hash") ?? "",
+  };
+}
+function paymentInfo(s) {
+  return {
+    priceMember: PRICE_MEMBER, priceReading: PRICE_READING,
+    concepto: CONCEPTO, clabe: s.clabe || null, titular: s.titular || null,
+    whatsapp: s.whatsapp,
+    stripeMembresia: s.stripeMembresia || null,
+    stripeLectura: s.stripeLectura || null,
+  };
+}
+
+/** Confirma un pago pendiente: membresía +30 días o genera la lectura. */
+async function confirmPayment(paymentId, method) {
+  const pending = await store.listPayments("pending");
+  const payment = pending.find((p) => p.id === paymentId);
+  if (!payment) return false;
+  const account = payment.accountId
+    ? await store.getAccountById(payment.accountId)
+    : await store.getOrCreateAccount(payment.email);
+  if (!account) return false;
+  if (payment.kind === "membresia") {
+    const base = account.memberUntil && new Date(account.memberUntil).getTime() > Date.now()
+      ? new Date(account.memberUntil).getTime() : Date.now();
+    await store.updateAccount(account.id, {
+      memberUntil: new Date(base + 30 * 86400000).toISOString(),
+    });
+    await sendAccessEmail(payment.email, "Membresía de El Oráculo ($99/mes)");
+  } else {
+    await createPersonalReading(account.id, payment.question ?? "Lectura personalizada");
+    await sendAccessEmail(payment.email, "Lectura extra de El Oráculo ($49)");
+  }
+  await store.updatePayment(payment.id, { status: "confirmed", method });
+  console.log(`[pagos] Confirmado: ${payment.email} ${payment.kind} $${payment.amount} (${method})`);
+  return true;
+}
+
+app.get("/health", (_req, res) => res.json({ ok: true, store: store.kind }));
+
+// Webhook Stripe opcional (si después se configura endpoint propio).
+app.post("/api/webhooks/stripe", express.raw({ type: "application/json" }), wrap(async (req, res) => {
+  const secret = process.env.STRIPE_WEBHOOK_SECRET ?? "";
+  if (!secret) return bad(res, 503, "Webhook de Stripe no configurado.");
+  // Verificación de firma sin SDK: HMAC SHA-256 de "t.payload".
+  const sigHeader = String(req.headers["stripe-signature"] ?? "");
+  const parts = Object.fromEntries(sigHeader.split(",").map((kv) => kv.split("=")));
+  const { createHmac } = await import("node:crypto");
+  const expected = createHmac("sha256", secret)
+    .update(`${parts.t}.${req.body.toString("utf8")}`).digest("hex");
+  if (!parts.v1 || parts.v1.length !== expected.length ||
+      !timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected))) {
+    return bad(res, 400, "Firma de Stripe inválida.");
+  }
+  const event = JSON.parse(req.body.toString("utf8"));
+  if (event.type === "checkout.session.completed" || event.type === "payment_intent.succeeded") {
+    const obj = event.data?.object ?? {};
+    const cents = obj.amount_total ?? obj.amount ?? 0;
+    const email = normEmail(obj.customer_email ?? obj.customer_details?.email ?? "");
+    const amountMxn = Math.round(cents / 100);
+    if (isValidEmail(email) && amountMxn > 0) {
+      const pending = (await store.listPayments("pending"))
+        .filter((p) => p.email === email && p.amount === amountMxn);
+      if (pending.length === 1) await confirmPayment(pending[0].id, "stripe");
+    }
+  }
+  res.json({ ok: true });
+}));
+
+app.use(express.json({ limit: "1mb" }));
+
+// ---------- Estado público y contenido del día ----------
+app.get("/api/state", wrap(async (req, res) => {
+  const s = await loadSettings();
+  const account = await currentAccount(req, res);
+  res.json({
+    ok: true, app: "El Oráculo", pinSet: s.pinSet,
+    payment: paymentInfo(s),
+    profile: account ? profileOf(account) : null,
+  });
+}));
+
+app.get("/api/today", wrap(async (_req, res) => {
+  const { key, label } = cancunToday();
+  const card = pickFrom(DECK, seedHash(`carta:${key}`));
+  const reversed = seedHash(`carta-rev:${key}`) % 3 === 0;
+  const moon = moonPhase(new Date());
+  const ritual = RITUALS.find((r) => r.moonId === moon.phase.id) ?? null;
+  const horoscopes = SIGNS.map((sign) => {
+    const texts = HOROSCOPE_TEXTS[sign.id] ?? [""];
+    const idx = seedHash(`horo:${key}:${sign.id}`) % texts.length;
+    const seed = seedHash(`suerte:${key}:${sign.id}`);
+    return {
+      signId: sign.id, name: sign.name, glyph: sign.glyph, dates: sign.dates,
+      element: sign.element, text: texts[idx] ?? "",
+      luckyNumber: (seed % 99) + 1, luckyColor: pickFrom(LUCKY_COLORS, seed),
+    };
+  });
+  res.json({
+    ok: true, dateKey: key, dateLabel: label,
+    dailyCard: cardOut(card, reversed),
+    moon: {
+      id: moon.phase.id, name: moon.phase.name, glyph: moon.phase.glyph,
+      intention: moon.phase.intention, text: moon.phase.text,
+      illumination: moon.illumination, ritualId: ritual?.id ?? null,
+    },
+    horoscopes,
+  });
+}));
+
+// ---------- Registro correo + código, prueba 24 h ----------
+app.post("/api/auth/request-code", wrap(async (req, res) => {
+  const emailRaw = req.body?.email;
+  if (!isValidEmail(emailRaw)) return bad(res, 400, "Escribe un correo válido.");
+  const email = normEmail(emailRaw);
+  const code = String(randomInt(100000, 1000000));
+  await store.createLoginCode(email, hashSecret(code),
+    new Date(Date.now() + LOGIN_CODE_MINUTES * 60000).toISOString());
+  const sent = await sendLoginCodeEmail(email, code);
+  const devCode = !sent && process.env.NODE_ENV !== "production" ? code : undefined;
+  res.json({
+    ok: true, sent,
+    message: sent
+      ? "Te enviamos un código de 6 dígitos a tu correo."
+      : "Código generado. Si no llega el correo, revisa spam o inténtalo de nuevo.",
+    ...(devCode ? { devCode } : {}),
+  });
+}));
+
+app.post("/api/auth/verify-code", wrap(async (req, res) => {
+  const { email: emailRaw, code, name, birthDate } = req.body ?? {};
+  if (!isValidEmail(emailRaw) || typeof code !== "string") {
+    return bad(res, 400, "Falta el correo o el código.");
+  }
+  const email = normEmail(emailRaw);
+  const row = await store.latestLoginCode(email);
+  if (!row || row.usedAt) return bad(res, 400, "Pide un código nuevo.");
+  if (new Date(row.expiresAt).getTime() < Date.now()) return bad(res, 400, "El código venció. Pide uno nuevo.");
+  if (row.attempts >= LOGIN_CODE_MAX_ATTEMPTS) return bad(res, 429, "Demasiados intentos. Pide un código nuevo.");
+  if (!verifySecret(code.trim(), row.codeHash)) {
+    await store.bumpLoginAttempts(row.id);
+    return bad(res, 400, "Código incorrecto.");
+  }
+  await store.markLoginCodeUsed(row.id);
+  let account = await store.getOrCreateAccount(email);
+  const patch = {};
+  if (typeof name === "string" && name.trim().length >= 2) patch.name = name.trim().slice(0, 120);
+  if (typeof birthDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
+    patch.birthDate = birthDate;
+    patch.sign = signFromBirthDate(birthDate);
+  }
+  // Prueba gratuita de 24 horas la primera vez que entra.
+  if (!account.trialUntil && !account.memberUntil && !account.freeForever) {
+    patch.trialUntil = daysFromNow(1);
+  }
+  if (Object.keys(patch).length) account = await store.updateAccount(account.id, patch);
+  const token = await startSession(req, res, account);
+  res.json({ ok: true, token, profile: profileOf(account) });
+}));
+
+app.post("/api/auth/logout", wrap(async (req, res) => {
+  const token = requestToken(req);
+  if (token) await store.deleteSession(hashToken(token));
+  res.setHeader("Set-Cookie", `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
+  res.json({ ok: true });
+}));
+
+app.get("/api/me", wrap(async (req, res) => {
+  const account = await requireAccount(req, res);
+  if (!account) return;
+  res.json({ ok: true, profile: profileOf(account) });
+}));
+
+app.post("/api/profile", wrap(async (req, res) => {
+  const account = await requireAccount(req, res);
+  if (!account) return;
+  const { name, birthDate } = req.body ?? {};
+  const patch = {};
+  if (typeof name === "string" && name.trim().length >= 2) patch.name = name.trim().slice(0, 120);
+  if (typeof birthDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
+    patch.birthDate = birthDate;
+    patch.sign = signFromBirthDate(birthDate);
+  }
+  if (!Object.keys(patch).length) return bad(res, 400, "Nada que actualizar.");
+  const updated = await store.updateAccount(account.id, patch);
+  res.json({ ok: true, profile: profileOf(updated) });
+}));
+
+// ---------- Tiradas, lectura personal, rituales, numerología ----------
+app.post("/api/spread", wrap(async (req, res) => {
+  const account = await requireAccount(req, res);
+  if (!account) return;
+  const type = req.body?.type;
+  if (!["tres", "celta"].includes(type)) return bad(res, 400, "Tirada no válida.");
+  if (!isMember(account)) {
+    return res.json({ ok: true, needsMembership: true, reading: null });
+  }
+  const positions = type === "tres" ? POSITIONS_3 : POSITIONS_CELTA;
+  const drawn = drawCards(positions.length, positions);
+  const row = await store.createReading({
+    accountId: account.id, type, question: null,
+    cardsJson: JSON.stringify(drawn), text: null,
+  });
+  res.json({
+    ok: true, needsMembership: false,
+    reading: { id: row.id, type, cards: drawnOut(drawn), createdAt: row.createdAt },
+  });
+}));
+
+app.post("/api/personal-reading", wrap(async (req, res) => {
+  const account = await requireAccount(req, res);
+  if (!account) return;
+  const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
+  if (question.length < 5 || question.length > 300) {
+    return bad(res, 400, "Escribe tu pregunta con un poco más de detalle.");
+  }
+  if (!isMember(account)) return res.json({ ok: true, status: "requiere_pago", readingId: null });
+  if (!account.freeForever && account.includedReadingMonth === monthKey()) {
+    return res.json({ ok: true, status: "ya_usada", readingId: null });
+  }
+  const readingId = await createPersonalReading(account.id, question);
+  await store.updateAccount(account.id, { includedReadingMonth: monthKey() });
+  res.json({ ok: true, status: "lista", readingId });
+}));
+
+app.get("/api/rituals", wrap(async (req, res) => {
+  const account = await currentAccount(req, res);
+  const member = isMember(account);
+  res.json({
+    ok: true, isMember: member,
+    rituals: RITUALS.map((r) => {
+      const locked = !member && !r.free;
+      return {
+        id: r.id, title: r.title, intention: r.intention, moon: r.moon,
+        moonId: r.moonId ?? null, time: r.time, free: Boolean(r.free), locked,
+        materials: locked ? [] : r.materials, steps: locked ? [] : r.steps,
+      };
+    }),
+  });
+}));
+
+app.get("/api/numerology", wrap(async (req, res) => {
+  const account = await requireAccount(req, res);
+  if (!account) return;
+  if (!isMember(account)) {
+    return res.json({ ok: true, locked: true, hasBirthDate: Boolean(account.birthDate),
+      numero: null, titulo: null, texto: null, fuerte: null, cuidado: null });
+  }
+  if (!account.birthDate) {
+    return res.json({ ok: true, locked: false, hasBirthDate: false,
+      numero: null, titulo: null, texto: null, fuerte: null, cuidado: null });
+  }
+  const numero = lifePathNumber(account.birthDate);
+  const info = NUMEROS.find((n) => n.numero === numero) ?? null;
+  res.json({
+    ok: true, locked: false, hasBirthDate: true, numero,
+    titulo: info?.titulo ?? null, texto: info?.texto ?? null,
+    fuerte: info?.fuerte ?? null, cuidado: info?.cuidado ?? null,
+  });
+}));
+
+app.get("/api/my-stuff", wrap(async (req, res) => {
+  const account = await requireAccount(req, res);
+  if (!account) return;
+  const readingRows = await store.listReadings(account.id, 50);
+  const paymentRows = await store.listPaymentsByAccount(account.id, 20);
+  res.json({
+    ok: true,
+    readings: readingRows.map((r) => ({
+      id: r.id, type: r.type, question: r.question, text: r.text,
+      cards: drawnOut(JSON.parse(r.cardsJson)), createdAt: r.createdAt,
+    })),
+    payments: paymentRows.map((p) => ({
+      id: p.id, folio: p.folio, kind: p.kind, amount: p.amount,
+      concepto: CONCEPTO, status: p.status, createdAt: p.createdAt,
+    })),
+  });
+}));
+
+// ---------- Compra: tarjeta (Stripe) o transferencia (CLABE en pantalla) ----------
+app.post("/api/checkout", wrap(async (req, res) => {
+  const account = await requireAccount(req, res);
+  if (!account) return;
+  const { kind, method, question } = req.body ?? {};
+  if (!["membresia", "lectura"].includes(kind)) return bad(res, 400, "Compra no válida.");
+  if (!["stripe", "spei"].includes(method)) return bad(res, 400, "Elige cómo pagar.");
+  if (kind === "lectura" && (typeof question !== "string" || question.trim().length < 5)) {
+    return bad(res, 400, "Escribe tu pregunta para la lectura.");
+  }
+  if (account.freeForever) return bad(res, 400, "Eres el fundador: tu acceso es gratis de por vida.");
+  const s = await loadSettings();
+  const amount = kind === "membresia" ? PRICE_MEMBER : PRICE_READING;
+  const stripeLink = kind === "membresia" ? s.stripeMembresia : s.stripeLectura;
+  if (method === "stripe" && !stripeLink.startsWith("http")) {
+    return bad(res, 503, "El pago con tarjeta aún no está configurado. Usa transferencia o escríbenos por WhatsApp.");
+  }
+  if (method === "spei" && !s.clabe) {
+    return bad(res, 503, "La transferencia aún no está configurada. Escríbenos por WhatsApp.");
+  }
+  const payment = await store.createPayment({
+    folio: newFolio(), accountId: account.id, email: account.email,
+    kind, amount, method,
+    question: kind === "lectura" ? question.trim().slice(0, 300) : null,
+  });
+  res.status(201).json({
+    ok: true, folio: payment.folio, amount, kind, method,
+    stripeLink: method === "stripe" ? stripeLink : null,
+    clabe: method === "spei" ? s.clabe : null,
+    titular: method === "spei" ? (s.titular || null) : null,
+    concepto: CONCEPTO, whatsapp: s.whatsapp,
+    note: method === "stripe"
+      ? "Paga con el mismo correo de tu cuenta y tu acceso se activa solo; aquí mismo verás la confirmación."
+      : `Transfiere el monto exacto con concepto «${CONCEPTO}» y tu acceso se activa solo en minutos; aquí mismo verás la confirmación.`,
+  });
+}));
+
+app.get("/api/payments/:folio/status", wrap(async (req, res) => {
+  const account = await requireAccount(req, res);
+  if (!account) return;
+  const payment = await store.getPaymentByFolio(String(req.params.folio ?? ""));
+  if (!payment || payment.accountId !== account.id) return bad(res, 404, "Pago no encontrado.");
+  const fresh = await store.getAccountById(account.id);
+  res.json({
+    ok: true, folio: payment.folio, status: payment.status,
+    amount: payment.amount, kind: payment.kind,
+    profile: fresh ? profileOf(fresh) : null,
+  });
+}));
+
+// ---------- Panel del creador (PIN; primera vez con código de fundador) ----------
+async function requireCreator(req, res) {
+  const s = await loadSettings();
+  const pin = String(req.body?.pin ?? req.headers["x-creator-pin"] ?? "");
+  if (!s.pinSet) { bad(res, 400, "Primero crea tu PIN en el Panel del creador."); return false; }
+  if (!verifySecret(pin, s.pinHash)) { bad(res, 403, "PIN incorrecto."); return false; }
+  return true;
+}
+
+app.post("/api/creator/set-pin", wrap(async (req, res) => {
+  const { pin, setupCode, email } = req.body ?? {};
+  const s = await loadSettings();
+  if (s.pinSet) return bad(res, 400, "El PIN ya está creado. Ingresa con tu PIN.");
+  if (typeof pin !== "string" || pin.trim().length < 4 || pin.trim().length > 12) {
+    return bad(res, 400, "El PIN debe tener al menos 4 dígitos.");
+  }
+  if (typeof setupCode !== "string" || setupCode.trim().length < 4) {
+    return bad(res, 400, "Escribe tu código de fundador.");
+  }
+  const setupHash = await store.getSetting("setup_hash");
+  const hash = createHash("sha256")
+    .update(`el-oraculo-setup:${setupCode.trim().toUpperCase()}`).digest("hex");
+  if (!setupHash || setupHash !== hash) {
+    return bad(res, 403, "Código de fundador incorrecto. Solo el dueño puede crear el PIN.");
+  }
+  await store.saveSetting("pin_hash", hashSecret(pin.trim()));
+  await store.deleteSetting("setup_hash");
+  // El correo del fundador queda gratis de por vida y con sesión larga.
+  let token = null; let profile = null;
+  if (isValidEmail(email)) {
+    const account = await store.getOrCreateAccount(normEmail(email));
+    const updated = await store.updateAccount(account.id, { freeForever: true });
+    token = await startSession(req, res, updated);
+    profile = profileOf(updated);
+  }
+  res.json({ ok: true, token, profile });
+}));
+
+app.post("/api/creator/login", wrap(async (req, res) => {
+  if (!(await requireCreator(req, res))) return;
+  // PIN recordado en el aparato: cookie larga solo para el panel.
+  const pin = String(req.body?.pin ?? "");
+  const https = req.secure || String(req.headers["x-forwarded-proto"] ?? "").includes("https");
+  res.setHeader("Set-Cookie",
+    `oraculo_pin=${encodeURIComponent(pin)}; Path=/; Max-Age=${FOUNDER_SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`);
+  res.json({ ok: true });
+}));
+
+app.post("/api/creator/data", wrap(async (req, res) => {
+  if (!(await requireCreator(req, res))) return;
+  const s = await loadSettings();
+  const accounts = await store.listAccounts();
+  const pending = await store.listPayments("pending");
+  const confirmed = await store.listPayments("confirmed");
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  res.json({
+    ok: true,
+    totalUsers: accounts.length,
+    activeMembers: accounts.filter((a) => isMember(a)).length,
+    revenueMxn: confirmed.reduce((sum, p) => sum + p.amount, 0),
+    payment: paymentInfo(s),
+    mailConfigured: mailConfigured(),
+    pending: pending.map((p) => ({
+      id: p.id, folio: p.folio, email: p.email,
+      name: byId.get(p.accountId)?.name ?? "", kind: p.kind,
+      amount: p.amount, method: p.method, question: p.question,
+      createdAt: p.createdAt,
+    })),
+  });
+}));
+
+app.post("/api/creator/settings", wrap(async (req, res) => {
+  if (!(await requireCreator(req, res))) return;
+  const b = req.body ?? {};
+  if (typeof b.clabe === "string") await store.saveSetting("clabe", b.clabe.replace(/\s/g, "").slice(0, 30));
+  if (typeof b.titular === "string") await store.saveSetting("titular", b.titular.trim().slice(0, 120));
+  if (typeof b.whatsapp === "string") await store.saveSetting("whatsapp", b.whatsapp.replace(/[^\d]/g, "").slice(0, 20));
+  if (typeof b.stripeMembresia === "string") await store.saveSetting("stripe_membresia", b.stripeMembresia.trim().slice(0, 300));
+  if (typeof b.stripeLectura === "string") await store.saveSetting("stripe_lectura", b.stripeLectura.trim().slice(0, 300));
+  if (typeof b.newPin === "string" && b.newPin.trim().length >= 4) {
+    await store.saveSetting("pin_hash", hashSecret(b.newPin.trim()));
+  }
+  res.json({ ok: true });
+}));
+
+app.post("/api/creator/decide-payment", wrap(async (req, res) => {
+  if (!(await requireCreator(req, res))) return;
+  const id = Number(req.body?.paymentId);
+  if (!Number.isInteger(id)) return bad(res, 400, "Pago no válido.");
+  if (req.body?.approve === true) {
+    const done = await confirmPayment(id, "manual");
+    if (!done) return bad(res, 404, "Ese pago ya no está pendiente.");
+  } else {
+    await store.updatePayment(id, { status: "rejected" });
+  }
+  res.json({ ok: true });
+}));
+
+app.post("/api/creator/grant-founder", wrap(async (req, res) => {
+  if (!(await requireCreator(req, res))) return;
+  if (!isValidEmail(req.body?.email)) return bad(res, 400, "Escribe el correo del fundador.");
+  const account = await store.getOrCreateAccount(normEmail(req.body.email));
+  await store.updateAccount(account.id, { freeForever: true });
+  res.json({ ok: true, email: account.email, freeForever: true });
+}));
+
+// ---------- Revisión automática SPEI (cron) ----------
+app.post("/api/cron/sweep", wrap(async (req, res) => {
+  const secret = String(req.body?.secret ?? req.headers["x-cron-secret"] ?? "");
+  if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
+    return bad(res, 403, "Sin autorización.");
+  }
+  const notices = await pollSpeiNotices(store);
+  const pending = [...notices];
+  for (const n of await store.listUnprocessedNotices()) {
+    if (!pending.some((x) => x.messageId === n.messageId)) pending.push(n);
+  }
+  const sevenDaysAgo = Date.now() - 7 * 86400000;
+  let activated = 0;
+  for (const notice of pending) {
+    if (Number(notice.amountMxn) !== PRICE_MEMBER && Number(notice.amountMxn) !== PRICE_READING) continue;
+    const candidates = (await store.listPayments("pending")).filter(
+      (p) => p.amount === Number(notice.amountMxn) &&
+        new Date(p.createdAt).getTime() >= sevenDaysAgo,
+    );
+    if (candidates.length !== 1) continue; // 0 o varios: decide el fundador
+    const done = await confirmPayment(candidates[0].id, "spei");
+    if (done) {
+      activated++;
+      const stored = await store.getBankNotice(notice.messageId);
+      if (stored) await store.markBankNoticeProcessed(stored.id);
+    }
+  }
+  res.json({ ok: true, noticesFound: notices.length, activated });
+}));
+
+// ---------- Cliente estático ----------
+const here = path.dirname(fileURLToPath(import.meta.url));
+const publicDir = path.resolve(here, "../public");
+app.use(express.static(publicDir, {
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith("index.html")) res.setHeader("Cache-Control", "no-cache");
+    else res.setHeader("Cache-Control", "public, max-age=86400");
+  },
+}));
+app.get("*", (_req, res) => {
+  res.setHeader("Cache-Control", "no-cache");
+  res.sendFile(path.join(publicDir, "index.html"));
+});
+
+app.use((err, _req, res, _next) => {
+  console.error("[error]", err);
+  res.status(500).json({ ok: false, error: "Error interno del servidor." });
+});
+
+const port = Number(process.env.PORT || 3000);
+store.init()
+  .then(() => app.listen(port, () =>
+    console.log(`El Oráculo en puerto ${port} (store: ${store.kind})`)))
+  .catch((err) => {
+    console.error("[store] No se pudo iniciar la base de datos:", err);
+    process.exit(1);
+  });

@@ -1,0 +1,61 @@
+# El Oráculo — servicio web gratis en Render.
+# Despliegue por Blueprint: conectar el repositorio en el dashboard de
+# Render (New → Blueprint). Plan Free, SIN tarjeta: el servicio duerme a
+# los 15 min sin tráfico y despierta en ~1 min; UptimeRobot cada 5 min
+# pega a /health para mantenerlo despierto y un barrido a
+# /api/cron/sweep (POST con x-cron-secret) revisa pagos SPEI concepto
+# «oraculo». Render inyecta PORT.
+# Los secretos (sync: false) se ponen en el dashboard de Render
+# (Environment), NUNCA aquí ni en el repo. Se copian del servicio
+# ejercicio-y-nutricion, salvo DATABASE_URL (base Neon nueva) y los
+# enlaces Stripe de El Oráculo.
+services:
+  - type: web
+    name: el-oraculo
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PUBLIC_BASE_URL
+        value: https://el-oraculo.onrender.com
+      # --- Secretos (poner en el dashboard; aquí solo el nombre) ---
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      # Enlaces de pago Stripe (se crean en el Panel de Stripe):
+      # membresía $99 MXN/mes y lectura extra $49 MXN.
+      - key: STRIPE_LINK_MEMBRESIA
+        sync: false
+      - key: STRIPE_LINK_LECTURA
+        sync: false
+      # Webhook Stripe opcional (endpoint propio, si se configura).
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      # CLABE Spin del creador y titular (se muestra en pantalla de pago).
+      - key: CLABE_CUENTA
+        sync: false
+      - key: CLABE_TITULAR
+        sync: false
+      # Revisión directa de Gmail (avisos SPEI concepto «oraculo»).
+      - key: GMAIL_CLIENT_ID
+        sync: false
+      - key: GMAIL_CLIENT_SECRET
+        sync: false
+      - key: GMAIL_REFRESH_TOKEN
+        sync: false
+      # Correo (códigos de acceso) por Brevo.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER
+        sync: false
+      # Secreto interno del barrido de pagos (valor aleatorio).
+      - key: CRON_SECRET
+        sync: false
