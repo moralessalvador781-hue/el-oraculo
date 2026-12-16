@@ -740,10 +740,18 @@ app.use((err, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT || 3000);
-store.init()
-  .then(() => app.listen(port, () =>
-    console.log(`El Oráculo en puerto ${port} (store: ${store.kind})`)))
-  .catch((err) => {
-    console.error("[store] No se pudo iniciar la base de datos:", err);
-    process.exit(1);
-  });
+const storeReady = store.init();
+if (process.env.NETLIFY_SERVER_ENTRY === "1") {
+  // Netlify Server: la entrada netlify/server/index.mjs exporta la app;
+  // aquí solo esperamos la BD antes de atender peticiones dinámicas.
+  app.use((_req, _res, next) => { storeReady.then(() => next(), next); });
+} else {
+  storeReady
+    .then(() => app.listen(port, () =>
+      console.log(`El Oráculo en puerto ${port} (store: ${store.kind})`)))
+    .catch((err) => {
+      console.error("[store] No se pudo iniciar la base de datos:", err);
+      process.exit(1);
+    });
+}
+export { app };
