@@ -230,7 +230,8 @@ const $=(id)=>document.getElementById(id);
 let STATE=null,PROFILE=null,PIN=localStorage.getItem('oraculo_pin')||'';
 const img=(id)=>window.IMG[id]||'';
 async function api(path,opts={}){
-  const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opts});
+  const tok=localStorage.getItem('oraculo_token')||'';
+  const r=await fetch(path,{headers:{'Content-Type':'application/json',...(tok?{'Authorization':'Bearer '+tok}:{})},...opts});
   const d=await r.json().catch(()=>({ok:false,error:'Error de conexión'}));
   if(!r.ok&&d.ok!==true)throw new Error(d.error||'Error');
   return d;
@@ -315,11 +316,12 @@ async function verificarCodigo(){
     const d=await api('/api/auth/verify-code',{method:'POST',body:JSON.stringify({
       email:$('email').value.trim(),code:$('codigo').value.trim(),
       name:$('nombre').value.trim(),birthDate:$('nacimiento').value||undefined})});
+    if(d.token)localStorage.setItem('oraculo_token',d.token);
     PROFILE=d.profile;pintarPerfil();
-    $('login-msg').innerHTML='<span class="ok">¡Bienvenido! Tienes 24 horas gratis con todo abierto.</span>';
+    $('login-msg').innerHTML='<span class="ok">¡Bienvenido! Ya quedaste registrado en este aparato: no te volverá a pedir correo ni código.</span>';
   }catch(e){$('login-msg').innerHTML='<span class="err">'+e.message+'</span>';}
 }
-async function salir(){await api('/api/auth/logout',{method:'POST',body:'{}'});PROFILE=null;pintarPerfil();}
+async function salir(){await api('/api/auth/logout',{method:'POST',body:'{}'});localStorage.removeItem('oraculo_token');PROFILE=null;pintarPerfil();}
 async function guardarPerfil(){
   try{
     const d=await api('/api/profile',{method:'POST',body:JSON.stringify({birthDate:$('perfil-nacimiento').value})});
