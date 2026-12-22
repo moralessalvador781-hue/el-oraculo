@@ -133,9 +133,9 @@ button.sel{background:#f5d97e!important;color:#14102b!important;font-weight:700}
       <button class="ghost" onclick="callarVoz()">⏹ Silencio</button>
     </div>
     <div class="grid" id="tirada-grid"></div>
-    <div class="box"><h2>🔮 Todas las cartas del tarot</h2>
-      <p class="muted">Toca una carta y la lectora te dice su significado.</p>
-      <div class="grid" id="mazo-grid"></div>
+    <div class="box center"><h2>El montón</h2>
+      <p class="muted">Aquí está el mazo completo, boca abajo. Cada vez que pides una tirada, la lectora lo revuelve y saca tus cartas de este montón.</p>
+      <div id="monton" style="position:relative;height:170px"></div>
     </div>
   </section>
 
@@ -445,15 +445,10 @@ function escucharTirada(){
 function escucharCarta(c){
   hablar(c.name+'. '+c.meaning+' Mi consejo: '+c.advice);
 }
-async function cargarMazo(){
-  try{
-    const d=await api('/api/deck');
-    window._MAZO=d.cards;
-    $('mazo-grid').innerHTML=d.cards.map((c,i)=>`
-      <div class="item" onclick="escucharCarta(window._MAZO[${i}])" style="cursor:pointer">
-      <img src="${img(c.id)}" alt="${c.name}" loading="lazy">
-      <h3>${c.name}</h3><p class="muted">🔊 Tócame</p></div>`).join('');
-  }catch(e){}
+function pintarMonton(){
+  const rev=img('reverso')||Object.values(window.IMG||{})[0]||'';
+  const m=$('monton');if(!m)return;
+  m.innerHTML=Array.from({length:9},(_,i)=>'<img src="'+rev+'" style="position:absolute;left:calc(50% - 45px + '+(i-4)*14+'px);top:'+Math.abs(i-4)*4+'px;width:90px;border-radius:8px;transform:rotate('+((i-4)*4)+'deg);box-shadow:0 6px 18px rgba(0,0,0,.5)">').join('');
 }
 async function tirada(type,btn){
   if(!PROFILE){ir('cuenta');return;}
@@ -621,7 +616,7 @@ async function inicio(){
     <h3>${h.glyph} ${h.name}</h3><p class="muted">${h.dates} · ${h.element}</p>
     <p>${h.text}</p><p class="muted">Número de la suerte: ${h.luckyNumber} · Color: ${h.luckyColor}</p></div>`).join('');
 }
-inicio();cargarMazo();
+inicio();pintarMonton();
 </script>
 <script>
 (function(){if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){});});}
