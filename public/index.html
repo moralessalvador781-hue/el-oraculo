@@ -162,6 +162,11 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:8px;bord
         <button class="cta" onclick="verificarCodigo()">Entrar</button>
       </div>
       <p id="login-msg"></p>
+      <hr style="border-color:#453a7d">
+      <h3>¿Ya tienes usuario y contraseña?</h3>
+      <label>Usuario</label><input id="login-user" autocomplete="username" placeholder="tuusuario">
+      <label>Contraseña</label><input id="login-pass" type="password" autocomplete="current-password">
+      <button class="ghost" onclick="entrarConClave()">Entrar con usuario y contraseña</button>
     </div>
     <div class="box" id="perfil-box" style="display:none">
       <h2>Mi cuenta</h2>
@@ -172,6 +177,13 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:8px;bord
         <button class="ghost" onclick="salir()">Cerrar sesión</button>
       </div>
       <p id="perfil-msg"></p>
+      <hr style="border-color:#453a7d">
+      <h3>Crea tu usuario y contraseña</h3>
+      <p class="muted">Para entrar la próxima vez solo con eso, sin correo ni código.</p>
+      <label>Usuario</label><input id="nuevo-user" autocomplete="username" placeholder="tuusuario">
+      <label>Contraseña</label><input id="nueva-pass" type="password" autocomplete="new-password">
+      <button class="cta" onclick="crearClave()">Guardar usuario y contraseña</button>
+      <p id="clave-msg"></p>
     </div>
     <div class="box"><h2>Mis pagos</h2><div id="mis-pagos"><p class="muted">Sin pagos todavía.</p></div></div>
   </section>
@@ -320,6 +332,22 @@ async function verificarCodigo(){
     PROFILE=d.profile;pintarPerfil();
     $('login-msg').innerHTML='<span class="ok">¡Bienvenido! Ya quedaste registrado en este aparato: no te volverá a pedir correo ni código.</span>';
   }catch(e){$('login-msg').innerHTML='<span class="err">'+e.message+'</span>';}
+}
+async function entrarConClave(){
+  try{
+    const d=await api('/api/auth/login-password',{method:'POST',body:JSON.stringify({
+      username:$('login-user').value.trim(),password:$('login-pass').value})});
+    if(d.token)localStorage.setItem('oraculo_token',d.token);
+    PROFILE=d.profile;pintarPerfil();
+    $('login-msg').innerHTML='<span class="ok">¡Bienvenido de vuelta!</span>';
+  }catch(e){$('login-msg').innerHTML='<span class="err">'+e.message+'</span>';}
+}
+async function crearClave(){
+  try{
+    const d=await api('/api/auth/set-password',{method:'POST',body:JSON.stringify({
+      username:$('nuevo-user').value.trim(),password:$('nueva-pass').value})});
+    $('clave-msg').innerHTML='<span class="ok">Listo: tu usuario es '+d.username+'. Ya no necesitas correo ni código.</span>';
+  }catch(e){$('clave-msg').innerHTML='<span class="err">'+e.message+'</span>';}
 }
 async function salir(){await api('/api/auth/logout',{method:'POST',body:'{}'});localStorage.removeItem('oraculo_token');PROFILE=null;pintarPerfil();}
 async function guardarPerfil(){

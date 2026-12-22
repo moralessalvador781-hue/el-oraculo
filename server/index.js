@@ -517,6 +517,61 @@ app.post("/api/profile", wrap(async (req, res) => {
   res.json({ ok: true, profile: profileOf(updated) });
 }));
 
+// ---------- Usuario y contraseña (después de registrar el correo) ----------
+// Se guardan en Brevo (usuario + contraseña cifrada), persisten entre reinicios.
+async function brevoContactFull(email) {
+  if (!brevoKey) return null;
+  const r = await fetch("https://api.brevo.com/v3/contacts/" + encodeURIComponent(email), {
+    headers: { "api-key": brevoKey },
+  });
+  if (!r.ok) return null;
+  return r.json();
+}
+app.post("/api/auth/set-password", wrap(async (req, res) => {
+  const account = await requireAccount(req, res);
+  if (!account) return;
+  const username = String(req.body?.username ?? "").trim().toLowerCase();
+  const password = String(req.body?.password ?? "");
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) return bad(res, 400, "Usuario: 3 a 30 letras, números, punto o guion.");
+  if (password.length < 6) return bad(res, 400, "Contraseña de al menos 6 caracteres.");
+  // Usuario único entre contactos
+  const emails = await brevoContacts();
+  for (const email of emails) {
+    if (email === account.email) continue;
+    const c = await brevoContactFull(email);
+    if (String(c?.attributes?.USERNAME ?? "").toLowerCase() === username) {
+      return bad(res, 400, "Ese usuario ya está ocupado, elige otro.");
+    }
+  }
+  const r = await fetch("https://api.brevo.com/v3/contacts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "api-key": brevoKey },
+    body: JSON.stringify({ email: account.email, updateEnabled: true,
+      attributes: { USERNAME: username, PASS_HASH: hashSecret(password) } }),
+  });
+  if (!r.ok) return bad(res, 500, "No se pudo guardar, intenta otra vez.");
+  res.json({ ok: true, username });
+}));
+app.post("/api/auth/login-password", wrap(async (req, res) => {
+  const username = String(req.body?.username ?? "").trim().toLowerCase();
+  const password = String(req.body?.password ?? "");
+  if (!username || !password) return bad(res, 400, "Escribe tu usuario y contraseña.");
+  const emails = await brevoContacts();
+  for (const email of emails) {
+    const c = await brevoContactFull(email);
+    if (String(c?.attributes?.USERNAME ?? "").toLowerCase() !== username) continue;
+    if (!verifySecret(password, String(c.attributes.PASS_HASH ?? ""))) {
+      return bad(res, 403, "Contraseña incorrecta.");
+    }
+    let account = await store.getOrCreateAccount(normEmail(email));
+    const name = c.attributes.FIRSTNAME || account.name;
+    if (name && !account.name) account = await store.updateAccount(account.id, { name });
+    const token = await startSession(req, res, account);
+    return res.json({ ok: true, token, profile: profileOf(account) });
+  }
+  return bad(res, 404, "Ese usuario no existe. Primero regístrate con tu correo.");
+}));
+
 // ---------- Tiradas, lectura personal, rituales, numerología ----------
 app.post("/api/spread", wrap(async (req, res) => {
   const account = await requireAccount(req, res);
