@@ -284,7 +284,12 @@ async function createPersonalReading(accountId, question) {
   const drawn = drawCards(3, POSITIONS_3);
   const row = await store.createReading({
     accountId, type: "personalizada", question,
-    cardsJson: JSON.stringify(drawn), text: composePersonalReading(question, drawn),
+    cardsJson: JSON.stringify(drawn), text: (() => {
+      const esPorque = /por qué|porque|porqué|cómo|cuándo|qué debo|que debo/i.test(question);
+      const derechas = drawn.filter((d) => !d.reversed).length;
+      const v = derechas >= 2 ? "La respuesta es SÍ" + (derechas === 3 ? ", con fuerza." : ", aunque con un cuidado.") : "La respuesta es NO por ahora" + (derechas === 0 ? ": las cartas salieron al revés." : ": hay algo bloqueado primero.");
+      return (esPorque ? "" : v + "\n\n") + composePersonalReading(question, drawn);
+    })(),
   });
   return row.id;
 }

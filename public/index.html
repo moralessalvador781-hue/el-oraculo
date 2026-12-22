@@ -116,6 +116,10 @@ button.sel{background:#f5d97e!important;color:#14102b!important;font-weight:700}
       <h2>🔮 Consultas abiertas</h2>
       <p class="muted">Pregunta lo que quieras: cada pregunta recibe su propia tirada, acorde a lo que preguntas. Tu primera pregunta es gratis; con la membresía tienes 20 preguntas al mes.</p>
       <label>Tu pregunta</label>
+      <label>¿Sobre quién? Nombre</label>
+      <input id="live-nombre" placeholder="Nombre de la persona">
+      <label>Su fecha de nacimiento</label>
+      <input id="live-fecha" type="date">
       <textarea id="live-q" rows="3" maxlength="300" placeholder="Ej. ¿Me ama? ¿Por qué se alejó?"></textarea>
       <div class="row"><button class="cta" onclick="preguntarEnVivo()">Preguntar a las cartas</button></div>
       <div id="live-result"></div>
@@ -157,6 +161,10 @@ button.sel{background:#f5d97e!important;color:#14102b!important;font-weight:700}
     <div class="box">
       <h2>Lectura personalizada</h2>
       <p>Una lectura incluida cada mes con tu membresía. Si ya la usaste, la extra cuesta <strong>$49 MXN</strong>.</p>
+      <label>¿Sobre quién quieres consultar? Nombre</label>
+      <input id="consulta-nombre" placeholder="Nombre de la persona">
+      <label>Su fecha de nacimiento</label>
+      <input id="consulta-fecha" type="date">
       <label>Tu pregunta</label>
       <textarea id="pregunta" rows="3" maxlength="300" placeholder="Ej. ¿Qué viene para mi trabajo en los próximos meses?"></textarea>
       <div class="row">
@@ -386,7 +394,7 @@ async function crearClave(){
   }catch(e){$('clave-msg').innerHTML='<span class="err">'+e.message+'</span>';}
 }
 async function preguntarEnVivo(){
-  const q=$('live-q').value.trim();
+  let q=$('live-q').value.trim(); const ln=$('live-nombre').value.trim(), lf=$('live-fecha').value; if(ln)q+=' Sobre '+ln+(lf?' nacido el '+lf:'')+'.';
   if(q.length<5){$('live-result').innerHTML='<p class="err">Escribe tu pregunta completa</p>';return;}
   let guestId=localStorage.getItem('oraculo_guest');
   if(!guestId){guestId='g'+Math.random().toString(36).slice(2)+Date.now();localStorage.setItem('oraculo_guest',guestId);}
