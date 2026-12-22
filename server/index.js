@@ -752,8 +752,8 @@ app.post("/api/creator/grant-founder", wrap(async (req, res) => {
 // ---------- Notificación diaria: lectura del día por correo ----------
 app.post("/api/cron/daily-reading", wrap(async (req, res) => {
   const secret = String(req.body?.secret ?? req.headers["x-cron-secret"] ?? "");
-  const expected = createHash("sha256").update("oraculo-daily:" + (process.env.BREVO_API_KEY || "")).digest("hex");
-  if (!secret || secret !== expected) return bad(res, 403, "Sin autorización.");
+  const expected = process.env.DAILY_SECRET || "";
+  if (!expected || !secret || secret !== expected) return bad(res, 403, "Sin autorización.");
   const { key } = cancunToday();
   const card = pickFrom(DECK, seedHash(`carta:${key}`));
   const reversed = seedHash(`carta-rev:${key}`) % 3 === 0;
