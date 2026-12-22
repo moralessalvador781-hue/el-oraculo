@@ -253,7 +253,12 @@ function composePersonalReading(question, drawn) {
     : esDinero
       ? ["Tu momento de dinero", "Lo que bloquea", "La oportunidad"]
       : drawn.map((d) => d.position);
-  cartas.forEach(({ d, card }, i) => {
+  if (true) {
+    const nombres = cartas.map(({d,card}) => card.name + (d.reversed ? " al revés" : "")).join(", ");
+    const lectura = cartas.map(({d,card}) => (d.reversed ? card.reversed : card.upright).replace(/\.$/,"")).join("; ");
+    parts.push(`Salieron ${nombres}. En una sola explicación: ${lectura.charAt(0).toLowerCase() + lectura.slice(1)}. Todo junto dice que ${derechas >= 2 ? "la energía está a tu favor, pero pide que actúes con calma y sin presionar" : "hay un bloqueo que primero debe acomodarse antes de que esto avance"}.`);
+  }
+  cartas.forEach(({ d, card }, i) => { return;
     const m = d.reversed ? card.reversed : card.upright;
     const aplicado = m.charAt(0).toLowerCase() + m.slice(1);
     let frase;
