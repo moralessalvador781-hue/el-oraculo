@@ -603,7 +603,17 @@ app.post("/api/live-question", wrap(async (req, res) => {
     }
     guestFreeUsed.add(guestId);
   }
-  const drawn = drawCards(3, POSITIONS_3);
+  // Tirada distinta según lo que se pregunta
+  let posiciones = POSITIONS_3;
+  if (/ama|amor|quiere|pareja|novia|novio|esposa|esposo|ex\b/i.test(question))
+    posiciones = ["Lo que siente por ti", "Lo que los une o los separa", "Hacia dónde va esto"];
+  else if (/dinero|trabajo|negocio|deuda|pagar|vender|empleo|cliente/i.test(question))
+    posiciones = ["Tu momento de dinero", "Lo que bloquea", "La oportunidad"];
+  else if (/salud|enferm|dolor|operaci|cuerpo/i.test(question))
+    posiciones = ["Cómo está tu energía", "Lo que debes cuidar", "El consejo de sanación"];
+  else if (/viaje|mudanza|cambio|mover|salir/i.test(question))
+    posiciones = ["De dónde vienes", "El camino", "A dónde llegas"];
+  const drawn = drawCards(3, posiciones);
   // Respuesta directa a la duda según las cartas
   const derechas = drawn.filter((d) => !d.reversed).length;
   const copas = drawn.filter((d) => (DECK.find((c) => c.id === d.cardId)?.arcana) === "copas").length;
