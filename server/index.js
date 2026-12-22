@@ -90,6 +90,19 @@ async function sendEmail(to, subject, html, text) {
   }
 }
 // Contactos en Brevo: persisten aunque el servidor se reinicie.
+async function ensureBrevoAttributes() {
+  if (!brevoKey) return;
+  for (const name of ["USERNAME", "PASS_HASH", "Q_MONTH", "Q_COUNT"]) {
+    try {
+      await fetch("https://api.brevo.com/v3/contacts/attributes/normal/" + name, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "api-key": brevoKey },
+        body: JSON.stringify({ type: "text" }),
+      });
+    } catch {}
+  }
+}
+ensureBrevoAttributes();
 async function saveBrevoContact(email, name) {
   if (!brevoKey) return;
   try {
