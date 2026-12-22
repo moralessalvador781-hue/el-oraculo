@@ -237,7 +237,7 @@ function composePersonalReading(question, drawn) {
     const motivo = cartas[1].d.reversed
       ? `${quien} se cerró porque algo le dolió o le dio miedo, y en vez de hablarlo prefirió callar`
       : `${quien} se alejó para pensar: no es que no sienta, es que trae la cabeza y el corazón revueltos`;
-    parts.push(`Te respondo directo: ${motivo}. ${derechas >= 2 ? "Y ojo, las cartas dicen que ese silencio no es para siempre: hay vuelta si no la presionas." : "Las cartas piden que no la persigas ahorita; si insistes, se cierra más."}`);
+    parts.push(`Ven, siéntate conmigo. Te respondo directo: ${motivo}. ${derechas >= 2 ? "Y ojo, las cartas dicen que ese silencio no es para siempre: hay vuelta si no la presionas." : "Las cartas piden que no la persigas ahorita; si insistes, se cierra más."}`);
   } else if (esAmor && quien) {
     parts.push(derechas >= 2
       ? `Te respondo directo: sí, ${quien} siente algo real por ti, aunque no siempre lo demuestre como tú esperas.`
@@ -289,8 +289,8 @@ function composePersonalReading(question, drawn) {
     ? "Tiempo que marcan las cartas: esto se mueve pronto, en días, no en meses, si haces tu parte."
     : "Tiempo que marcan las cartas: dale de una a dos semanas de espacio antes de mover ficha.");
   parts.push(silencio && quien
-    ? `Mi consejo de lectora: no le mandes mensaje hoy. Déjala unos días, y cuando escribas, que sea corto, bonito y sin preguntarle por qué se fue. ${last.advice}`
-    : `Mi consejo de lectora: ${last.advice} Da el primer paso esta misma semana.`);
+    ? `Mi consejo de lectora, de corazón: no estás solo en esto.  no le mandes mensaje hoy. Déjala unos días, y cuando escribas, que sea corto, bonito y sin preguntarle por qué se fue. ${last.advice}`
+    : `Mi consejo de lectora, de corazón: no estás solo en esto.  ${last.advice} Da el primer paso esta misma semana.`);
   return parts.join("\n\n");
 }
 async function createPersonalReading(accountId, question) {
