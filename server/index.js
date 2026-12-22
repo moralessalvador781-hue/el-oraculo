@@ -623,7 +623,7 @@ app.post("/api/live-question", wrap(async (req, res) => {
   }
   // Tirada distinta según lo que se pregunta
   let posiciones = POSITIONS_3;
-  if (/ama|amor|quiere|pareja|novia|novio|esposa|esposo|ex\b/i.test(question))
+  if (/ama|amor|quiere|extraña|pareja|novia|novio|esposa|esposo|ex\b/i.test(question))
     posiciones = ["Lo que siente por ti", "Lo que los une o los separa", "Hacia dónde va esto"];
   else if (/dinero|trabajo|negocio|deuda|pagar|vender|empleo|cliente/i.test(question))
     posiciones = ["Tu momento de dinero", "Lo que bloquea", "La oportunidad"];
@@ -640,7 +640,7 @@ app.post("/api/live-question", wrap(async (req, res) => {
   else if (derechas === 2) veredicto = "La respuesta de las cartas es SÍ, aunque con un cuidado que debes atender.";
   else if (derechas === 1) veredicto = "La respuesta de las cartas es TODAVÍA NO: hay algo bloqueado que primero debe moverse.";
   else veredicto = "La respuesta de las cartas es NO por ahora: las tres salieron al revés, es momento de soltar y cuidarte.";
-  if (/ama|amor|quiere|pareja|novia|novio|esposa|esposo/i.test(question) && copas > 0) {
+  if (/ama|amor|quiere|extraña|pareja|novia|novio|esposa|esposo/i.test(question) && copas > 0) {
     veredicto += " Y ojo: salió palo de Copas, el del corazón, así que hay sentimiento real en juego.";
   }
   const text = veredicto + "\n\n" + composePersonalReading(question, drawn);
