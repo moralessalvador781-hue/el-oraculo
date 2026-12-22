@@ -275,6 +275,14 @@ function composePersonalReading(question, drawn) {
   const last = cartas[cartas.length - 1].card;
   const orisha = orishaDe(last);
   parts.push(`Consejo de los orishas — ${orisha.nombre} te acompaña: ${orisha.consejo}.`);
+  const copasN = cartas.filter(({card}) => card.arcana === "copas").length;
+  const espadasN = cartas.filter(({card}) => card.arcana === "espadas").length;
+  if (quien) {
+    parts.push(`Lo concreto: ${copasN ? quien + " sí trae sentimiento (salió palo de Copas, el del corazón)" : quien + " ahorita piensa más con la cabeza que con el corazón"}${espadasN ? ", pero hay palabras o una discusión que todavía le pesa" : ""}. ${derechas >= 2 ? "La señal que vas a ver: un mensaje, una reacción o que busca un pretexto para acercarse en los próximos días." : "La señal de alerta: si tú empujas, ella se aleja más; el movimiento tiene que venir de ella."}`);
+  }
+  parts.push(derechas >= 2
+    ? "Tiempo que marcan las cartas: esto se mueve pronto, en días, no en meses, si haces tu parte."
+    : "Tiempo que marcan las cartas: dale de una a dos semanas de espacio antes de mover ficha.");
   parts.push(silencio && quien
     ? `Mi consejo de lectora: no le mandes mensaje hoy. Déjala unos días, y cuando escribas, que sea corto, bonito y sin preguntarle por qué se fue. ${last.advice}`
     : `Mi consejo de lectora: ${last.advice} Da el primer paso esta misma semana.`);
