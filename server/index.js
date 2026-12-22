@@ -670,7 +670,8 @@ app.post("/api/live-question", wrap(async (req, res) => {
   if (/ama|amor|quiere|extraña|pareja|novia|novio|esposa|esposo/i.test(question) && copas > 0) {
     veredicto += " Y ojo: salió palo de Copas, el del corazón, así que hay sentimiento real en juego.";
   }
-  const text = veredicto + "\n\n" + composePersonalReading(question, drawn);
+  const esPorque = /por qué|porque|porqué|cómo|cuándo|qué debo|que debo/i.test(question);
+  const text = (esPorque ? "" : veredicto + "\n\n") + composePersonalReading(question, drawn);
   res.json({ ok: true, cards: drawnOut(drawn), text, remaining });
 }));
 
