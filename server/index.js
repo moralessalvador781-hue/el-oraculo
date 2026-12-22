@@ -638,7 +638,7 @@ const guestFreeUsed = new Set();
 app.post("/api/live-question", wrap(async (req, res) => {
   const question = String(req.body?.question ?? "").trim();
   if (question.length < 5) return bad(res, 400, "Escribe tu pregunta completa.");
-  const account = await currentAccount(req);
+  const account = await currentAccount(req, res);
   let remaining = null;
   if (account && isMember(account)) {
     if (!account.freeForever) {
