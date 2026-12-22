@@ -209,17 +209,35 @@ const ORISHA_POR_PALO = {
 };
 const orishaDe = (card) => ORISHA_POR_PALO[card.arcana] ?? ORISHA_POR_PALO.mayor;
 function composePersonalReading(question, drawn) {
-  const parts = [`Tu pregunta fue: «${question}». Las cartas responden en tres partes.`];
-  const labels = ["Lo que traes", "Lo que se mueve", "El consejo"];
+  const q = question.trim();
+  const nombre = (q.match(/\b([A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,})\b/) || [])[1];
+  const esAmor = /ama|amor|quiere|extraña|pareja|novia|novio|esposa|esposo|piensa en mí|busca/i.test(q);
+  const esDinero = /dinero|trabajo|negocio|deuda|pagar|vender|empleo|cliente/i.test(q);
+  const quien = nombre && !/^(Qué|Que|Cómo|Como|Cuándo|Cuando|Dónde|Donde|Por)$/.test(nombre) ? nombre : null;
+  const parts = [];
+  if (esAmor && quien) parts.push(`Sobre ${quien} y lo que siente por ti, las cartas hablan claro.`);
+  else if (esAmor) parts.push("Sobre ese amor que preguntas, las cartas hablan claro.");
+  else if (esDinero) parts.push("Sobre tu dinero y tu trabajo, las cartas hablan claro.");
+  else parts.push(`Sobre tu pregunta «${q}», las cartas hablan claro.`);
+  const labels = drawn.map((d) => d.position);
   drawn.forEach((d, i) => {
     const card = DECK.find((c) => c.id === d.cardId) ?? DECK[0];
-    parts.push(`${labels[i] ?? "La carta"} — ${card.name}${d.reversed ? " (al revés)" : ""}: ${d.reversed ? card.reversed : card.upright}`);
+    const significado = d.reversed ? card.reversed : card.upright;
+    let aplicado = significado;
+    if (esAmor && quien) {
+      if (i === 0) aplicado = `Esto es lo que ${quien} trae por dentro: ${significado.charAt(0).toLowerCase()}${significado.slice(1)}`;
+      if (i === 1) aplicado = `Entre tú y ${quien} hoy se mueve esto: ${significado.charAt(0).toLowerCase()}${significado.slice(1)}`;
+      if (i === 2) aplicado = `Y hacia dónde va lo de ustedes: ${significado.charAt(0).toLowerCase()}${significado.slice(1)}`;
+    }
+    parts.push(`${labels[i] ?? "La carta"} — ${card.name}${d.reversed ? " (al revés)" : ""}: ${aplicado}`);
   });
-  const last = DECK.find((c) => c.id === drawn[2]?.cardId) ?? DECK[0];
+  const last = DECK.find((c) => c.id === drawn[drawn.length - 1]?.cardId) ?? DECK[0];
   const orisha = orishaDe(last);
   parts.push(`La mirada del símbolo: ${last.name} no te condena ni te promete; te muestra el patrón que hoy puedes romper. Pregúntate qué parte de ti está hablando en esta carta.`);
   parts.push(`Consejo de los orishas — ${orisha.nombre} te acompaña: ${orisha.consejo}.`);
-  parts.push(`Para cerrar: ${last.advice} Confía en tu proceso y da el primer paso esta misma semana.`);
+  parts.push(esAmor && quien
+    ? `Para cerrar: ${last.advice} Si ${quien} te extraña, se va a notar en hechos, no en palabras: observa si te busca esta semana.`
+    : `Para cerrar: ${last.advice} Confía en tu proceso y da el primer paso esta misma semana.`);
   return parts.join("\n\n");
 }
 async function createPersonalReading(accountId, question) {

@@ -66,6 +66,7 @@ button.sel{background:#f5d97e!important;color:#14102b!important;font-weight:700}
 <button id="hamburguesa" aria-label="Menú" onclick="document.getElementById('nav').classList.toggle('abierto')">☰</button>
 <nav id="nav">
   <button data-s="hoy" class="on">Hoy</button>
+  <button data-s="consultas">Consultas abiertas</button>
   <button data-s="tiradas">Tiradas</button>
   <button data-s="lectura">Lectura personal</button>
   <button data-s="rituales">Rituales</button>
@@ -101,6 +102,17 @@ button.sel{background:#f5d97e!important;color:#14102b!important;font-weight:700}
       <p>Tirada de 3 cartas y Cruz Celta sin límite, lectura personalizada incluida cada mes, biblioteca completa de rituales y tu numerología.</p>
       <p class="muted">Prueba gratis 24 horas al registrarte. Lectura extra: $49 MXN.</p>
       <button class="cta" onclick="ir('pago')">Quiero mi membresía</button>
+    </div>
+  </section>
+
+  <section id="s-consultas">
+    <div class="box center">
+      <h2>🔮 Consultas abiertas</h2>
+      <p class="muted">Pregunta lo que quieras: cada pregunta recibe su propia tirada, acorde a lo que preguntas. Tu primera pregunta es gratis; con la membresía tienes 20 preguntas al mes.</p>
+      <label>Tu pregunta</label>
+      <textarea id="live-q" rows="3" maxlength="300" placeholder="Ej. ¿Zulema me ama?"></textarea>
+      <div class="row"><button class="cta" onclick="preguntarEnVivo()">Preguntar a las cartas</button></div>
+      <div id="live-result"></div>
     </div>
   </section>
 
@@ -203,7 +215,7 @@ button.sel{background:#f5d97e!important;color:#14102b!important;font-weight:700}
   <section id="s-pago">
     <div class="box center">
       <h2>Membresía — $99 MXN/mes</h2>
-      <p>Todo abierto: tiradas sin límite, lectura personal incluida al mes, rituales completos y numerología.</p>
+      <p>Todo abierto: 20 consultas abiertas al mes, tiradas, lectura personal incluida al mes, rituales completos y numerología.</p>
       <div id="pago-membresia"></div>
     </div>
     <div class="box center">
