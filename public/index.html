@@ -43,6 +43,13 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:8px;bord
 #nav{display:none;position:fixed;top:70px;left:14px;z-index:50;flex-direction:column;background:#1d1740;border:1px solid #6b5cae;border-radius:14px;padding:10px;gap:6px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #nav.abierto{display:flex}
 #nav button{text-align:left}
+@keyframes barajar{0%{transform:translateX(0) rotate(0)}25%{transform:translateX(-26px) rotate(-9deg)}50%{transform:translateX(26px) rotate(9deg)}75%{transform:translateX(-14px) rotate(-5deg)}100%{transform:translateX(0) rotate(0)}}
+@keyframes repartir{from{opacity:0;transform:translateY(-30px) rotateY(90deg) scale(.8)}to{opacity:1;transform:none}}
+.barajando{display:flex;justify-content:center;gap:6px;padding:18px 0}
+.barajando img{width:64px;border-radius:8px;animation:barajar .45s ease-in-out infinite}
+.barajando img:nth-child(2){animation-delay:.12s}.barajando img:nth-child(3){animation-delay:.24s}
+#tirada-grid .item{animation:repartir .6s ease both}
+button.sel{background:#f5d97e!important;color:#14102b!important;font-weight:700}
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -102,12 +109,12 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:8px;bord
       <h2>Tiradas de tarot</h2>
       <p class="muted">Con membresía activa o en tu prueba gratis.</p>
       <div class="row">
-        <button class="cta" onclick="tirada('tres')">Tirada de 3 cartas</button>
-        <button class="ghost" onclick="tirada('amor')">💗 Amor (5 cartas)</button>
-        <button class="ghost" onclick="tirada('dinero')">💰 Dinero (5 cartas)</button>
-        <button class="ghost" onclick="tirada('semana')">📅 Tu semana (7 cartas)</button>
-        <button class="ghost" onclick="tirada('sino')">✨ Sí o no (1 carta)</button>
-        <button class="ghost" onclick="tirada('celta')">Cruz Celta (10 cartas)</button>
+        <button class="cta" onclick="tirada('tres',this)">Tirada de 3 cartas</button>
+        <button class="ghost" onclick="tirada('amor',this)">💗 Amor (5 cartas)</button>
+        <button class="ghost" onclick="tirada('dinero',this)">💰 Dinero (5 cartas)</button>
+        <button class="ghost" onclick="tirada('semana',this)">📅 Tu semana (7 cartas)</button>
+        <button class="ghost" onclick="tirada('sino',this)">✨ Sí o no (1 carta)</button>
+        <button class="ghost" onclick="tirada('celta',this)">Cruz Celta (10 cartas)</button>
       </div>
       <p class="err" id="tirada-err"></p>
     </div>
@@ -438,19 +445,27 @@ async function cargarMazo(){
       <h3>${c.name}</h3><p class="muted">🔊 Tócame</p></div>`).join('');
   }catch(e){}
 }
-async function tirada(type){
+async function tirada(type,btn){
   if(!PROFILE){ir('cuenta');return;}
+  document.querySelectorAll('#s-tiradas button').forEach(b=>b.classList.remove('sel'));
+  if(btn)btn.classList.add('sel');
   $('tirada-err').textContent='';
+  const reverso=img('reverso')||Object.values(window.IMG||{})[0]||'';
+  $('tirada-grid').innerHTML='<div class="barajando"><img src="'+reverso+'"><img src="'+reverso+'"><img src="'+reverso+'"></div><p class="muted center">La lectora está barajando tus cartas…</p>';
+  $('tirada-grid').scrollIntoView({behavior:'smooth',block:'center'});
   try{
-    const d=await api('/api/spread',{method:'POST',body:JSON.stringify({type})});
-    if(d.needsMembership){$('tirada-err').textContent='Necesitas la membresía ($99/mes) o tu prueba gratis.';ir('pago');return;}
+    const [d]=await Promise.all([
+      api('/api/spread',{method:'POST',body:JSON.stringify({type})}),
+      new Promise(r=>setTimeout(r,1600))
+    ]);
+    if(d.needsMembership){$('tirada-grid').innerHTML='';$('tirada-err').textContent='Necesitas la membresía ($99/mes) o tu prueba gratis.';ir('pago');return;}
     ULTIMA_TIRADA=d.reading.cards;$('tirada-voz').style.display='flex';
-    $('tirada-grid').innerHTML=d.reading.cards.map(c=>`
-      <div class="item"><div class="pos">${c.position}</div>
+    $('tirada-grid').innerHTML=d.reading.cards.map((c,i)=>`
+      <div class="item" style="animation-delay:${i*0.35}s"><div class="pos">${i+1} · ${c.position}</div>
       <img src="${img(c.id)}" class="${c.reversed?'rev':''}" alt="${c.name}">
       <h3>${c.name}${c.reversed?' (al revés)':''}</h3><p>${c.meaning}</p>
-      <p class="muted">${c.advice}</p></div>`).join('');
-  }catch(e){$('tirada-err').textContent=e.message;}
+      <p class="muted">Consejo: ${c.advice}</p></div>`).join('');
+  }catch(e){$('tirada-grid').innerHTML='';$('tirada-err').textContent=e.message;}
 }
 async function lecturaIncluida(){
   if(!PROFILE){ir('cuenta');return;}
