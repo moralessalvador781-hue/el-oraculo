@@ -349,6 +349,22 @@ async function crearClave(){
     $('clave-msg').innerHTML='<span class="ok">Listo: tu usuario es '+d.username+'. Ya no necesitas correo ni código.</span>';
   }catch(e){$('clave-msg').innerHTML='<span class="err">'+e.message+'</span>';}
 }
+async function preguntarEnVivo(){
+  const q=$('live-q').value.trim();
+  if(q.length<5){$('live-result').innerHTML='<p class="err">Escribe tu pregunta completa</p>';return;}
+  let guestId=localStorage.getItem('oraculo_guest');
+  if(!guestId){guestId='g'+Math.random().toString(36).slice(2)+Date.now();localStorage.setItem('oraculo_guest',guestId);}
+  $('live-result').innerHTML='<p class="muted">La lectora está barajando…</p>';
+  try{
+    const d=await api('/api/live-question',{method:'POST',body:JSON.stringify({question:q,guestId})});
+    localStorage.setItem('oraculo_free_used','1');
+    $('live-result').innerHTML='<div class="cards">'+d.cards.map(c=>cardHtml(c,c.position)).join('')+'</div>'
+      +'<p style="white-space:pre-line">'+d.text+'</p>'
+      +(d.remaining!=null?'<p class="muted">Te quedan '+d.remaining+' preguntas este mes</p>':'')
+      +'<button class="ghost" onclick="hablarTexto(\''+d.text.replace(/'/g,"").replace(/\n/g,' ')+'\')">🔊 Escuchar a la lectora</button>';
+    hablarTexto(d.text);
+  }catch(e){$('live-result').innerHTML='<p class="err">'+e.message+'</p>';}
+}
 async function salir(){await api('/api/auth/logout',{method:'POST',body:'{}'});localStorage.removeItem('oraculo_token');PROFILE=null;pintarPerfil();}
 async function guardarPerfil(){
   try{

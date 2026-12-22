@@ -572,6 +572,41 @@ app.post("/api/auth/login-password", wrap(async (req, res) => {
   return bad(res, 404, "Ese usuario no existe. Primero regístrate con tu correo.");
 }));
 
+// ---------- Lectura en vivo: preguntas abiertas ----------
+// 1 pregunta gratis al público; con membresía, 20 preguntas al mes.
+const guestFreeUsed = new Set();
+app.post("/api/live-question", wrap(async (req, res) => {
+  const question = String(req.body?.question ?? "").trim();
+  if (question.length < 5) return bad(res, 400, "Escribe tu pregunta completa.");
+  const account = await currentAccount(req);
+  let remaining = null;
+  if (account && isMember(account)) {
+    if (!account.freeForever) {
+      const month = monthKey();
+      let count = 0;
+      const c = await brevoContactFull(account.email);
+      if (c?.attributes?.Q_MONTH === month) count = Number(c.attributes.Q_COUNT ?? 0);
+      if (count >= 20) return bad(res, 403, "Ya usaste tus 20 preguntas de este mes. El próximo mes se renuevan.");
+      count += 1;
+      remaining = 20 - count;
+      await fetch("https://api.brevo.com/v3/contacts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "api-key": brevoKey },
+        body: JSON.stringify({ email: account.email, updateEnabled: true,
+          attributes: { Q_MONTH: month, Q_COUNT: count } }),
+      }).catch(() => {});
+    }
+  } else {
+    const guestId = String(req.body?.guestId ?? "").slice(0, 80);
+    if (!guestId || guestFreeUsed.has(guestId)) {
+      return bad(res, 403, "Tu pregunta gratis ya se usó. Con la membresía de $99/mes tienes 20 preguntas al mes.");
+    }
+    guestFreeUsed.add(guestId);
+  }
+  const drawn = drawCards(3, POSITIONS_3);
+  res.json({ ok: true, cards: drawnOut(drawn), text: composePersonalReading(question, drawn), remaining });
+}));
+
 // ---------- Tiradas, lectura personal, rituales, numerología ----------
 app.post("/api/spread", wrap(async (req, res) => {
   const account = await requireAccount(req, res);
