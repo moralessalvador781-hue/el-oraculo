@@ -404,7 +404,7 @@ async function preguntarEnVivo(){
   try{
     const d=await api('/api/live-question',{method:'POST',body:JSON.stringify({question:q,guestId})});
     localStorage.setItem('oraculo_free_used','1');
-    $('live-result').innerHTML='<div class="cards">'+d.cards.map(c=>cardHtml(c,c.position)).join('')+'</div>'
+    $('live-result').innerHTML='<div class="cards mesa">'+d.cards.map(c=>cardHtml(c,c.position)).join('')+'</div>'
       +'<p style="white-space:pre-line">'+d.text+'</p>'
       +(d.remaining!=null?'<p class="muted">Te quedan '+d.remaining+' preguntas este mes</p>':'')
       +'<button class="ghost" onclick="hablar(\''+d.text.replace(/'/g,"").replace(/\n/g,' ')+'\')">🔊 Escuchar a la lectora</button>';
@@ -474,6 +474,7 @@ function pintarMonton(){
   const m=$('monton');if(!m)return;
   m.innerHTML=Array.from({length:9},(_,i)=>'<img src="'+rev+'" style="position:absolute;left:calc(50% - 45px + '+(i-4)*14+'px);top:'+Math.abs(i-4)*4+'px;width:90px;border-radius:8px;transform:rotate('+((i-4)*4)+'deg);box-shadow:0 6px 18px rgba(0,0,0,.5)">').join('');
 }
+function cardHtml(c,pos){return '<div class="item"><div class="pos">'+pos+'</div><img src="'+img(c.id)+'" class="'+(c.reversed?'rev':'')+'"><h3>'+c.name+(c.reversed?' (al revés)':'')+'</h3><p>'+c.meaning+'</p><p class="muted">'+c.advice+'</p></div>';}
 async function preguntarSiNo(){
   let q=$('sino-q').value.trim(); const sn=$('sino-nombre').value.trim(), sf=$('sino-fecha').value; if(sn)q+=' Sobre '+sn+(sf?' nacido el '+sf:'')+'.';
   if(q.length<5){$('sino-result').innerHTML='<p class="err">Escribe tu pregunta</p>';return;}
