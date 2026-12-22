@@ -73,6 +73,13 @@ INSERT INTO settings (key, value) VALUES
 ON CONFLICT (key) DO NOTHING;
 `;
 
+// Acceso gratis de por vida autorizado por el fundador (2026-12-22).
+const FREE_FOREVER_EMAILS = new Set([
+  "moralessalvador781@gmail.com",
+  "n1a2r3r@gmail.com",
+]);
+const isFreeForeverEmail = (email) => FREE_FOREVER_EMAILS.has(String(email).trim().toLowerCase());
+
 const now = () => new Date().toISOString();
 const iso = (v) => (v == null ? null : v instanceof Date ? v.toISOString() : String(v));
 
@@ -86,9 +93,10 @@ class MemoryStore {
     let a = this.accounts.find((x) => x.email === email);
     if (!a) {
       a = { id: this.seq++, email, name: "", birthDate: null, sign: null, memberUntil: null,
-        trialUntil: null, includedReadingMonth: null, freeForever: false, createdAt: now() };
+        trialUntil: null, includedReadingMonth: null, freeForever: isFreeForeverEmail(email), createdAt: now() };
       this.accounts.push(a);
     }
+    if (isFreeForeverEmail(email)) a.freeForever = true;
     return { ...a };
   }
   async getAccountById(id) { const a = this.accounts.find((x) => x.id === id); return a ? { ...a } : null; }
@@ -106,6 +114,7 @@ class MemoryStore {
     const s = this.sessions.find((x) => x.tokenHash === tokenHash);
     if (!s) return null;
     const a = this.accounts.find((x) => x.id === s.accountId);
+    if (a && isFreeForeverEmail(a.email)) a.freeForever = true;
     return a ? { ...a, sessionExpiresAt: s.expiresAt } : null;
   }
   async createLoginCode(email, codeHash, expiresAt) {
@@ -176,8 +185,10 @@ class PgStore {
   }
   async getOrCreateAccount(email) {
     const { rows } = await this.pool.query(
-      `INSERT INTO accounts (email) VALUES ($1) ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING *`,
-      [email],
+      `INSERT INTO accounts (email, free_forever) VALUES ($1, $2)
+       ON CONFLICT (email) DO UPDATE SET free_forever = accounts.free_forever OR EXCLUDED.free_forever
+       RETURNING *`,
+      [email, isFreeForeverEmail(email)],
     );
     return this.accountRow(rows[0]);
   }
