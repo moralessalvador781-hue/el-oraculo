@@ -39,6 +39,10 @@ pre{white-space:pre-wrap;font-family:inherit;line-height:1.55}
 footer{text-align:center;color:var(--muted);padding:24px;font-size:.85rem}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0}
 table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:8px;border-bottom:1px solid #3a2f6e;text-align:left}
+#hamburguesa{position:fixed;top:14px;left:14px;z-index:50;width:48px;height:48px;border-radius:12px;border:1px solid #6b5cae;background:#1d1740;color:#f5d97e;font-size:24px;cursor:pointer}
+#nav{display:none;position:fixed;top:70px;left:14px;z-index:50;flex-direction:column;background:#1d1740;border:1px solid #6b5cae;border-radius:14px;padding:10px;gap:6px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+#nav.abierto{display:flex}
+#nav button{text-align:left}
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -52,6 +56,7 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:8px;bord
   <p class="sub" id="fecha"></p>
   <p class="sub" id="quien"></p>
 </header>
+<button id="hamburguesa" aria-label="Menú" onclick="document.getElementById('nav').classList.toggle('abierto')">☰</button>
 <nav id="nav">
   <button data-s="hoy" class="on">Hoy</button>
   <button data-s="tiradas">Tiradas</button>
@@ -248,7 +253,7 @@ async function api(path,opts={}){
   if(!r.ok&&d.ok!==true)throw new Error(d.error||'Error');
   return d;
 }
-function ir(s){
+function ir(s){document.getElementById('nav').classList.remove('abierto');
   document.querySelectorAll('main section').forEach(x=>x.classList.remove('on'));
   $('s-'+s).classList.add('on');
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
@@ -476,12 +481,24 @@ async function cargarMisCosas(){
   }catch(e){}
 }
 const INTENCION_IMG={amor:'amor',dinero:'dinero',proteccion:'proteccion',trabajo:'trabajo',salud:'salud'};
+const _usadasRitual=new Set();
+function imgRitual(id){
+  const claves=Object.keys(window.IMG||{});
+  if(!claves.length)return '';
+  let n=0;for(const c of id)n=(n*31+c.charCodeAt(0))>>>0;
+  for(let i=0;i<claves.length;i++){
+    const k=claves[(n+i)%claves.length];
+    if(!_usadasRitual.has(k)){_usadasRitual.add(k);return window.IMG[k];}
+  }
+  return window.IMG[claves[n%claves.length]];
+}
 async function cargarRituales(){
+  _usadasRitual.clear();
   const d=await api('/api/rituals');
   $('rituales-lista').innerHTML=d.rituals.map(r=>`
     <div class="box ${r.locked?'locked':''}">
       <div class="row" style="justify-content:flex-start;align-items:center">
-        <img src="${img(r.id)||img(INTENCION_IMG[r.intention]||'')}" style="width:90px;border-radius:10px" alt="">
+        <img src="${imgRitual(r.id)}" style="width:90px;border-radius:10px" alt="">
         <div><h3 style="margin:0">${r.locked?'🔒 ':''}${r.title}</h3>
         <p class="muted" style="margin:4px 0">${r.intention} · ${r.moon} · ${r.time}${r.free?' · Gratis':''}</p></div>
       </div>
