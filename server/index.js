@@ -604,7 +604,19 @@ app.post("/api/live-question", wrap(async (req, res) => {
     guestFreeUsed.add(guestId);
   }
   const drawn = drawCards(3, POSITIONS_3);
-  res.json({ ok: true, cards: drawnOut(drawn), text: composePersonalReading(question, drawn), remaining });
+  // Respuesta directa a la duda según las cartas
+  const derechas = drawn.filter((d) => !d.reversed).length;
+  const copas = drawn.filter((d) => (DECK.find((c) => c.id === d.cardId)?.arcana) === "copas").length;
+  let veredicto;
+  if (derechas === 3) veredicto = "La respuesta de las cartas es SÍ, con fuerza: las tres salieron derechas.";
+  else if (derechas === 2) veredicto = "La respuesta de las cartas es SÍ, aunque con un cuidado que debes atender.";
+  else if (derechas === 1) veredicto = "La respuesta de las cartas es TODAVÍA NO: hay algo bloqueado que primero debe moverse.";
+  else veredicto = "La respuesta de las cartas es NO por ahora: las tres salieron al revés, es momento de soltar y cuidarte.";
+  if (/ama|amor|quiere|pareja|novia|novio|esposa|esposo/i.test(question) && copas > 0) {
+    veredicto += " Y ojo: salió palo de Copas, el del corazón, así que hay sentimiento real en juego.";
+  }
+  const text = veredicto + "\n\n" + composePersonalReading(question, drawn);
+  res.json({ ok: true, cards: drawnOut(drawn), text, remaining });
 }));
 
 // ---------- Tiradas, lectura personal, rituales, numerología ----------
