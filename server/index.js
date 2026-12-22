@@ -566,11 +566,13 @@ app.post("/api/profile", wrap(async (req, res) => {
 // Se guardan en Brevo (usuario + contraseña cifrada), persisten entre reinicios.
 async function brevoContactFull(email) {
   if (!brevoKey) return null;
-  const r = await fetch("https://api.brevo.com/v3/contacts/" + encodeURIComponent(email), {
-    headers: { "api-key": brevoKey },
-  });
-  if (!r.ok) return null;
-  return r.json();
+  try {
+    const r = await fetch("https://api.brevo.com/v3/contacts/" + encodeURIComponent(email), {
+      headers: { "api-key": brevoKey },
+    });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch { return null; }
 }
 app.post("/api/auth/set-password", wrap(async (req, res) => {
   const account = await requireAccount(req, res);
