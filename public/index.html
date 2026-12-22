@@ -137,7 +137,7 @@ button.sel{background:#f5d97e!important;color:#14102b!important;font-weight:700}
         <button class="ghost" onclick="tirada('semana',this)">📅 Tu semana (7 cartas)</button>
         <button class="ghost" onclick="tirada('sino',this)">✨ Sí o no (1 carta)</button>
         <div id="sino-box" style="display:none;width:100%">
-          <label>Tu pregunta de sí o no</label>
+          <label>¿Sobre quién? Nombre</label><input id="sino-nombre" placeholder="Nombre de la persona"><label>Su fecha de nacimiento</label><input id="sino-fecha" type="date"><label>Tu pregunta de sí o no</label>
           <input id="sino-q" placeholder="¿Me va a buscar? ¿Me conviene…?">
           <button class="cta" onclick="preguntarSiNo()">Sacar mi carta</button>
           <div id="sino-result"></div>
@@ -405,8 +405,8 @@ async function preguntarEnVivo(){
     $('live-result').innerHTML='<div class="cards">'+d.cards.map(c=>cardHtml(c,c.position)).join('')+'</div>'
       +'<p style="white-space:pre-line">'+d.text+'</p>'
       +(d.remaining!=null?'<p class="muted">Te quedan '+d.remaining+' preguntas este mes</p>':'')
-      +'<button class="ghost" onclick="hablarTexto(\''+d.text.replace(/'/g,"").replace(/\n/g,' ')+'\')">🔊 Escuchar a la lectora</button>';
-    hablarTexto(d.text);
+      +'<button class="ghost" onclick="hablar(\''+d.text.replace(/'/g,"").replace(/\n/g,' ')+'\')">🔊 Escuchar a la lectora</button>';
+    hablar(d.text);
   }catch(e){$('live-result').innerHTML='<p class="err">'+e.message+'</p>';}
 }
 async function salir(){await api('/api/auth/logout',{method:'POST',body:'{}'});localStorage.removeItem('oraculo_token');PROFILE=null;pintarPerfil();}
@@ -473,7 +473,7 @@ function pintarMonton(){
   m.innerHTML=Array.from({length:9},(_,i)=>'<img src="'+rev+'" style="position:absolute;left:calc(50% - 45px + '+(i-4)*14+'px);top:'+Math.abs(i-4)*4+'px;width:90px;border-radius:8px;transform:rotate('+((i-4)*4)+'deg);box-shadow:0 6px 18px rgba(0,0,0,.5)">').join('');
 }
 async function preguntarSiNo(){
-  const q=$('sino-q').value.trim();
+  let q=$('sino-q').value.trim(); const sn=$('sino-nombre').value.trim(), sf=$('sino-fecha').value; if(sn)q+=' Sobre '+sn+(sf?' nacido el '+sf:'')+'.';
   if(q.length<5){$('sino-result').innerHTML='<p class="err">Escribe tu pregunta</p>';return;}
   const rev=img('reverso')||Object.values(window.IMG||{})[0]||'';
   $('sino-result').innerHTML='<div class="barajando"><img class="izq" src="'+rev+'"><img class="der" src="'+rev+'"><img class="corte" src="'+rev+'"></div><p class="muted center">La lectora revuelve pensando en tu pregunta…</p>';
@@ -486,7 +486,7 @@ async function preguntarSiNo(){
     ]);
     const c=d.cards[0];
     $('sino-result').innerHTML='<div class="item" style="animation:repartir .6s ease both"><img src="'+img(c.id)+'" class="'+(c.reversed?'rev':'')+'" style="width:150px;border-radius:10px"><h3>'+c.name+(c.reversed?' (al revés)':'')+'</h3><p style="white-space:pre-line">'+d.text+'</p></div>';
-    hablarTexto(d.text);
+    hablar(d.text);
   }catch(e){$('sino-result').innerHTML='<p class="err">'+e.message+'</p>';}
 }
 async function tirada(type,btn){
