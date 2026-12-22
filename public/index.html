@@ -43,7 +43,15 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:8px;bord
 #nav{display:none;position:fixed;top:70px;left:14px;z-index:50;flex-direction:column;background:#1d1740;border:1px solid #6b5cae;border-radius:14px;padding:10px;gap:6px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #nav.abierto{display:flex}
 #nav button{text-align:left}
-@keyframes barajar{0%{transform:translateX(0) rotate(0)}25%{transform:translateX(-26px) rotate(-9deg)}50%{transform:translateX(26px) rotate(9deg)}75%{transform:translateX(-14px) rotate(-5deg)}100%{transform:translateX(0) rotate(0)}}
+@keyframes barajar{0%{transform:translate(0,0) rotate(0)}20%{transform:translate(-34px,-8px) rotate(-14deg)}40%{transform:translate(30px,4px) rotate(11deg)}60%{transform:translate(-22px,8px) rotate(-7deg)}80%{transform:translate(16px,-6px) rotate(6deg)}100%{transform:translate(0,0) rotate(0)}}
+@keyframes riffleIzq{0%,100%{transform:translateX(-46px) rotate(-16deg)}50%{transform:translateX(-6px) rotate(-3deg)}}
+@keyframes riffleDer{0%,100%{transform:translateX(46px) rotate(16deg)}50%{transform:translateX(6px) rotate(3deg)}}
+@keyframes cortar{0%,100%{transform:translateY(0)}50%{transform:translateY(-26px) rotate(4deg)}}
+.barajando{position:relative;height:190px}
+.barajando img{position:absolute;left:calc(50% - 40px);top:18px;width:80px}
+.barajando img.izq{animation:riffleIzq .5s ease-in-out infinite}
+.barajando img.der{animation:riffleDer .5s ease-in-out infinite}
+.barajando img.corte{animation:cortar .9s ease-in-out infinite}
 @keyframes repartir{from{opacity:0;transform:translateY(-30px) rotateY(90deg) scale(.8)}to{opacity:1;transform:none}}
 .barajando{display:flex;justify-content:center;gap:6px;padding:18px 0}
 .barajando img{width:64px;border-radius:8px;animation:barajar .45s ease-in-out infinite}
@@ -456,12 +464,16 @@ async function tirada(type,btn){
   if(btn)btn.classList.add('sel');
   $('tirada-err').textContent='';
   const reverso=img('reverso')||Object.values(window.IMG||{})[0]||'';
-  $('tirada-grid').innerHTML='<div class="barajando"><img src="'+reverso+'"><img src="'+reverso+'"><img src="'+reverso+'"></div><p class="muted center">La lectora está barajando tus cartas…</p>';
+  $('tirada-grid').innerHTML='<div class="barajando">'
+    +'<img class="izq" src="'+reverso+'" style="animation-delay:0s"><img class="izq" src="'+reverso+'" style="animation-delay:.08s;top:24px"><img class="izq" src="'+reverso+'" style="animation-delay:.16s;top:30px">'
+    +'<img class="der" src="'+reverso+'" style="animation-delay:.04s"><img class="der" src="'+reverso+'" style="animation-delay:.12s;top:24px"><img class="der" src="'+reverso+'" style="animation-delay:.2s;top:30px">'
+    +'<img class="corte" src="'+reverso+'"></div>'
+    +'<p class="muted center">La lectora revuelve el mazo pensando en ti… corta… y saca tus cartas</p>';
   $('tirada-grid').scrollIntoView({behavior:'smooth',block:'center'});
   try{
     const [d]=await Promise.all([
       api('/api/spread',{method:'POST',body:JSON.stringify({type})}),
-      new Promise(r=>setTimeout(r,1600))
+      new Promise(r=>setTimeout(r,2600))
     ]);
     if(d.needsMembership){$('tirada-grid').innerHTML='';$('tirada-err').textContent='Necesitas la membresía ($99/mes) o tu prueba gratis.';ir('pago');return;}
     ULTIMA_TIRADA=d.reading.cards;$('tirada-voz').style.display='flex';
