@@ -223,8 +223,8 @@ const ORISHA_POR_PALO = {
 const orishaDe = (card) => ORISHA_POR_PALO[card.arcana] ?? ORISHA_POR_PALO.mayor;
 function composePersonalReading(question, drawn) {
   const q = question.trim();
-  const nombre = (q.match(/\b([A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,})\b/) || [])[1];
-  const quien = nombre && !/^(Qué|Que|Cómo|Como|Cuándo|Cuando|Dónde|Donde|Por|Porque|Porqué)$/.test(nombre) ? nombre : null;
+  const nombre = (q.match(/Sobre ([A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,})/) || q.match(/\b([A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,})\b/) || [])[1];
+  const quien = nombre && !/^(Qué|Que|Cómo|Como|Cuándo|Cuando|Dónde|Donde|Por|Porque|Porqué|Sobre|Tendré|Le|Me)$/.test(nombre) ? nombre : null;
   const silencio = /dejó de hablar|dejo de hablar|no me habla|no contesta|no responde|me bloqueó|me bloqueo|se alejó|se alejo|desapareció|desaparecio/i.test(q);
   const esAmor = silencio || /ama|amor|quiere|extraña|pareja|novia|novio|esposa|esposo|piensa en mí|busca/i.test(q);
   const esDinero = /dinero|trabajo|negocio|deuda|pagar|vender|empleo|cliente/i.test(q);
