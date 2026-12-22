@@ -658,7 +658,8 @@ app.post("/api/live-question", wrap(async (req, res) => {
     posiciones = ["Cómo está tu energía", "Lo que debes cuidar", "El consejo de sanación"];
   else if (/viaje|mudanza|cambio|mover|salir/i.test(question))
     posiciones = ["De dónde vienes", "El camino", "A dónde llegas"];
-  const drawn = drawCards(3, posiciones);
+  const unaCarta = Boolean(req.body?.unaCarta);
+  const drawn = unaCarta ? drawCards(1, ["La respuesta"]) : drawCards(3, posiciones);
   // Respuesta directa a la duda según las cartas
   const derechas = drawn.filter((d) => !d.reversed).length;
   const copas = drawn.filter((d) => (DECK.find((c) => c.id === d.cardId)?.arcana) === "copas").length;
@@ -671,7 +672,17 @@ app.post("/api/live-question", wrap(async (req, res) => {
     veredicto += " Y ojo: salió palo de Copas, el del corazón, así que hay sentimiento real en juego.";
   }
   const esPorque = /por qué|porque|porqué|cómo|cuándo|qué debo|que debo/i.test(question);
-  const text = (esPorque ? "" : veredicto + "\n\n") + composePersonalReading(question, drawn);
+  let text;
+  if (unaCarta) {
+    const c0 = DECK.find((c) => c.id === drawn[0].cardId) ?? DECK[0];
+    const si = !drawn[0].reversed;
+    text = (si ? "SÍ. " : "NO, por ahora. ")
+      + `Tu pregunta fue «${question}» y salió ${c0.name}${drawn[0].reversed ? " al revés" : ""}: ${drawn[0].reversed ? c0.reversed : c0.upright} `
+      + (si ? "La carta está derecha, la energía fluye a tu favor: confía y actúa." : "La carta salió al revés, hay algo que primero debe acomodarse: espera, no fuerces.")
+      + ` Consejo: ${c0.advice}`;
+  } else {
+    text = (esPorque ? "" : veredicto + "\n\n") + composePersonalReading(question, drawn);
+  }
   res.json({ ok: true, cards: drawnOut(drawn), text, remaining });
 }));
 

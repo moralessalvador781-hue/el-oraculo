@@ -132,6 +132,12 @@ button.sel{background:#f5d97e!important;color:#14102b!important;font-weight:700}
         <button class="ghost" onclick="tirada('dinero',this)">💰 Dinero (5 cartas)</button>
         <button class="ghost" onclick="tirada('semana',this)">📅 Tu semana (7 cartas)</button>
         <button class="ghost" onclick="tirada('sino',this)">✨ Sí o no (1 carta)</button>
+        <div id="sino-box" style="display:none;width:100%">
+          <label>Tu pregunta de sí o no</label>
+          <input id="sino-q" placeholder="¿Me va a buscar? ¿Me conviene…?">
+          <button class="cta" onclick="preguntarSiNo()">Sacar mi carta</button>
+          <div id="sino-result"></div>
+        </div>
         <button class="ghost" onclick="tirada('celta',this)">Cruz Celta (10 cartas)</button>
       </div>
       <p class="err" id="tirada-err"></p>
@@ -458,7 +464,31 @@ function pintarMonton(){
   const m=$('monton');if(!m)return;
   m.innerHTML=Array.from({length:9},(_,i)=>'<img src="'+rev+'" style="position:absolute;left:calc(50% - 45px + '+(i-4)*14+'px);top:'+Math.abs(i-4)*4+'px;width:90px;border-radius:8px;transform:rotate('+((i-4)*4)+'deg);box-shadow:0 6px 18px rgba(0,0,0,.5)">').join('');
 }
+async function preguntarSiNo(){
+  const q=$('sino-q').value.trim();
+  if(q.length<5){$('sino-result').innerHTML='<p class="err">Escribe tu pregunta</p>';return;}
+  const rev=img('reverso')||Object.values(window.IMG||{})[0]||'';
+  $('sino-result').innerHTML='<div class="barajando"><img class="izq" src="'+rev+'"><img class="der" src="'+rev+'"><img class="corte" src="'+rev+'"></div><p class="muted center">La lectora revuelve pensando en tu pregunta…</p>';
+  let guestId=localStorage.getItem('oraculo_guest');
+  if(!guestId){guestId='g'+Math.random().toString(36).slice(2)+Date.now();localStorage.setItem('oraculo_guest',guestId);}
+  try{
+    const [d]=await Promise.all([
+      api('/api/live-question',{method:'POST',body:JSON.stringify({question:q,guestId,unaCarta:true})}),
+      new Promise(r=>setTimeout(r,2200))
+    ]);
+    const c=d.cards[0];
+    $('sino-result').innerHTML='<div class="item" style="animation:repartir .6s ease both"><img src="'+img(c.id)+'" class="'+(c.reversed?'rev':'')+'" style="width:150px;border-radius:10px"><h3>'+c.name+(c.reversed?' (al revés)':'')+'</h3><p style="white-space:pre-line">'+d.text+'</p></div>';
+    hablarTexto(d.text);
+  }catch(e){$('sino-result').innerHTML='<p class="err">'+e.message+'</p>';}
+}
 async function tirada(type,btn){
+  if(type==='sino'){
+    document.querySelectorAll('#s-tiradas button').forEach(b=>b.classList.remove('sel'));
+    if(btn)btn.classList.add('sel');
+    $('sino-box').style.display='block';
+    $('sino-box').scrollIntoView({behavior:'smooth',block:'center'});
+    return;
+  }
   if(!PROFILE){ir('cuenta');return;}
   document.querySelectorAll('#s-tiradas button').forEach(b=>b.classList.remove('sel'));
   if(btn)btn.classList.add('sel');
