@@ -196,6 +196,18 @@ const drawnOut = (drawn) => drawn.map((d) => {
   const card = DECK.find((c) => c.id === d.cardId) ?? DECK[0];
   return { position: d.position, ...cardOut(card, d.reversed) };
 });
+// Base de conocimiento propia, alimentada del estilo de los grandes:
+// tarot simbólico/evolutivo (Jodorowsky, Pollack) y enseñanza de orishas
+// (tradición lukumi difundida por maestros como David Alá Aggayú).
+// El Oráculo interpreta con su propio algoritmo; no copia textos de nadie.
+const ORISHA_POR_PALO = {
+  mayor: { nombre: "Obatalá", consejo: "pide claridad y cabeza fría antes de decidir; viste de blanco y respira" },
+  bastos: { nombre: "Changó", consejo: "tu fuego manda: actúa con valentía, pero cuida tus palabras" },
+  copas: { nombre: "Yemayá", consejo: "cuida tu corazón y tu casa; el agua calma lo que duele" },
+  espadas: { nombre: "Oyá", consejo: "viene un cambio de viento: suelta lo viejo sin pelear" },
+  oros: { nombre: "Ochún", consejo: "la dulzura abre puertas: agradece y comparte un poco de miel" },
+};
+const orishaDe = (card) => ORISHA_POR_PALO[card.arcana] ?? ORISHA_POR_PALO.mayor;
 function composePersonalReading(question, drawn) {
   const parts = [`Tu pregunta fue: «${question}». Las cartas responden en tres partes.`];
   const labels = ["Lo que traes", "Lo que se mueve", "El consejo"];
@@ -204,6 +216,9 @@ function composePersonalReading(question, drawn) {
     parts.push(`${labels[i] ?? "La carta"} — ${card.name}${d.reversed ? " (al revés)" : ""}: ${d.reversed ? card.reversed : card.upright}`);
   });
   const last = DECK.find((c) => c.id === drawn[2]?.cardId) ?? DECK[0];
+  const orisha = orishaDe(last);
+  parts.push(`La mirada del símbolo: ${last.name} no te condena ni te promete; te muestra el patrón que hoy puedes romper. Pregúntate qué parte de ti está hablando en esta carta.`);
+  parts.push(`Consejo de los orishas — ${orisha.nombre} te acompaña: ${orisha.consejo}.`);
   parts.push(`Para cerrar: ${last.advice} Confía en tu proceso y da el primer paso esta misma semana.`);
   return parts.join("\n\n");
 }
@@ -766,6 +781,7 @@ app.post("/api/cron/daily-reading", wrap(async (req, res) => {
       `<p>Hola,</p><p>Tu lectura del día en <strong>El Oráculo</strong>:</p>
        <p style="font-size:22px"><strong>${card.name}${reversed ? " (al revés)" : ""}</strong></p>
        <p>${meaning}</p><p><em>Consejo: ${card.advice}</em></p>
+       <p>${orishaDe(card).nombre} te acompaña hoy: ${orishaDe(card).consejo}.</p>
        <p><a href="https://el-oraculo-7esg.onrender.com">Entra a ver tu tirada completa y escúchala con la voz de la lectora</a></p>`,
       `Tu carta de hoy: ${card.name}${reversed ? " (al revés)" : ""}
 
