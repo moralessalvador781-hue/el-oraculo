@@ -40,6 +40,9 @@ footer{text-align:center;color:var(--muted);padding:24px;font-size:.85rem}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0}
 table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:8px;border-bottom:1px solid #3a2f6e;text-align:left}
 </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#14102b">
 </head>
 <body>
 <header>
@@ -67,6 +70,7 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:8px;bord
       <h3 id="carta-nombre"></h3>
       <p id="carta-significado"></p>
       <p class="muted" id="carta-consejo"></p>
+      <div class="row"><button class="ghost" onclick="escucharCartaDia()">🔊 Escuchar a la lectora</button></div>
     </div>
     <div class="box center">
       <h2 id="luna-nombre"></h2>
@@ -89,11 +93,23 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:8px;bord
       <p class="muted">Con membresía activa o en tu prueba gratis.</p>
       <div class="row">
         <button class="cta" onclick="tirada('tres')">Tirada de 3 cartas</button>
+        <button class="ghost" onclick="tirada('amor')">💗 Amor (5 cartas)</button>
+        <button class="ghost" onclick="tirada('dinero')">💰 Dinero (5 cartas)</button>
+        <button class="ghost" onclick="tirada('semana')">📅 Tu semana (7 cartas)</button>
+        <button class="ghost" onclick="tirada('sino')">✨ Sí o no (1 carta)</button>
         <button class="ghost" onclick="tirada('celta')">Cruz Celta (10 cartas)</button>
       </div>
       <p class="err" id="tirada-err"></p>
     </div>
+    <div class="row" id="tirada-voz" style="display:none">
+      <button class="cta" onclick="escucharTirada()">🔊 Escuchar mi lectura</button>
+      <button class="ghost" onclick="callarVoz()">⏹ Silencio</button>
+    </div>
     <div class="grid" id="tirada-grid"></div>
+    <div class="box"><h2>🔮 Todas las cartas del tarot</h2>
+      <p class="muted">Toca una carta y la lectora te dice su significado.</p>
+      <div class="grid" id="mazo-grid"></div>
+    </div>
   </section>
 
   <section id="s-lectura">
@@ -321,12 +337,58 @@ function pintarPerfil(){
   }
 }
 
+// Voz de la lectora: mujer cálida en español
+let ULTIMA_TIRADA=null,CARTA_DIA=null;
+function vozLectora(){
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('es'));
+  const pref=['paulina','monica','mónica','luciana','elena','laura','carmen','soledad','female','mujer','google español'];
+  for(const n of pref){const v=vs.find(x=>x.name.toLowerCase().includes(n));if(v)return v;}
+  return vs.find(v=>/mx|419/i.test(v.lang))||vs[0]||null;
+}
+function hablar(texto){
+  if(!('speechSynthesis' in window)){alert('Tu aparato no tiene voz.');return;}
+  speechSynthesis.cancel();
+  const partes=String(texto).match(/[^.!?]+[.!?]+/g)||[texto];
+  partes.forEach((frase,i)=>{
+    const u=new SpeechSynthesisUtterance(frase.trim());
+    u.lang='es-MX';const v=vozLectora();if(v)u.voice=v;
+    u.rate=0.92;u.pitch=1.08;u.volume=1;
+    speechSynthesis.speak(u);
+  });
+}
+function callarVoz(){if('speechSynthesis' in window)speechSynthesis.cancel();}
+if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=()=>vozLectora();
+function escucharCartaDia(){
+  if(!CARTA_DIA)return;
+  hablar('Hola, soy tu lectora. Tu carta de hoy es '+CARTA_DIA.name+(CARTA_DIA.reversed?', al revés':'')+'. '+CARTA_DIA.meaning+' Mi consejo para ti: '+CARTA_DIA.advice);
+}
+function escucharTirada(){
+  if(!ULTIMA_TIRADA)return;
+  let t='Respira conmigo. Estas son tus cartas. ';
+  ULTIMA_TIRADA.forEach(c=>{t+='En '+c.position+', '+c.name+(c.reversed?', al revés':'')+'. '+c.meaning+' ';});
+  t+='Guarda esto en tu corazón, y vuelve cuando lo necesites.';
+  hablar(t);
+}
+function escucharCarta(c){
+  hablar(c.name+'. '+c.meaning+' Mi consejo: '+c.advice);
+}
+async function cargarMazo(){
+  try{
+    const d=await api('/api/deck');
+    window._MAZO=d.cards;
+    $('mazo-grid').innerHTML=d.cards.map((c,i)=>`
+      <div class="item" onclick="escucharCarta(window._MAZO[${i}])" style="cursor:pointer">
+      <img src="${img(c.id)}" alt="${c.name}" loading="lazy">
+      <h3>${c.name}</h3><p class="muted">🔊 Tócame</p></div>`).join('');
+  }catch(e){}
+}
 async function tirada(type){
   if(!PROFILE){ir('cuenta');return;}
   $('tirada-err').textContent='';
   try{
     const d=await api('/api/spread',{method:'POST',body:JSON.stringify({type})});
     if(d.needsMembership){$('tirada-err').textContent='Necesitas la membresía ($99/mes) o tu prueba gratis.';ir('pago');return;}
+    ULTIMA_TIRADA=d.reading.cards;$('tirada-voz').style.display='flex';
     $('tirada-grid').innerHTML=d.reading.cards.map(c=>`
       <div class="item"><div class="pos">${c.position}</div>
       <img src="${img(c.id)}" class="${c.reversed?'rev':''}" alt="${c.name}">
@@ -354,7 +416,7 @@ async function cargarMisCosas(){
       ${r.question?`<p><em>«${r.question}»</em></p>`:''}
       <div class="grid">${r.cards.map(c=>`<div class="item"><div class="pos">${c.position}</div>
         <img src="${img(c.id)}" class="${c.reversed?'rev':''}" alt="${c.name}"><h3>${c.name}</h3><p>${c.meaning}</p></div>`).join('')}</div>
-      ${r.text?`<pre>${r.text}</pre>`:''}</div>`).join('')
+      ${r.text?`<pre>${r.text}</pre><div class="row"><button class="ghost" onclick="hablar(this.closest('.box').querySelector('pre').textContent)">🔊 Escuchar a la lectora</button></div>`:''}</div>`).join('')
       :'<p class="muted">Aún no tienes lecturas.</p>';
     $('mis-pagos').innerHTML=d.payments.length?
       '<table><tr><th>Folio</th><th>Concepto</th><th>Monto</th><th>Estado</th></tr>'+
@@ -453,6 +515,7 @@ async function inicio(){
   $('fecha').textContent=t.dateLabel;
   $('carta-img').src=img(t.dailyCard.id);
   $('carta-img').className='carta'+(t.dailyCard.reversed?' rev':'');
+  CARTA_DIA=t.dailyCard;
   $('carta-nombre').textContent=t.dailyCard.name+(t.dailyCard.reversed?' (al revés)':'');
   $('carta-significado').textContent=t.dailyCard.meaning;
   $('carta-consejo').textContent=t.dailyCard.advice;
@@ -465,7 +528,16 @@ async function inicio(){
     <h3>${h.glyph} ${h.name}</h3><p class="muted">${h.dates} · ${h.element}</p>
     <p>${h.text}</p><p class="muted">Número de la suerte: ${h.luckyNumber} · Color: ${h.luckyColor}</p></div>`).join('');
 }
-inicio();
+inicio();cargarMazo();
+</script>
+<script>
+(function(){if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){});});}
+var deferred=null;var btn=document.createElement("button");btn.textContent="Instalar app";
+btn.style.cssText="position:fixed;left:14px;bottom:14px;z-index:9998;display:none;padding:10px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(10,10,20,.88);color:#fff;font:600 14px system-ui;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.35)";
+document.body.appendChild(btn);
+window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();deferred=e;btn.style.display="block";});
+btn.addEventListener("click",function(){if(!deferred)return;deferred.prompt();deferred.userChoice.then(function(){deferred=null;btn.style.display="none";});});
+window.addEventListener("appinstalled",function(){btn.style.display="none";});})();
 </script>
 </body>
 </html>

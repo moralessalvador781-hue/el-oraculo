@@ -148,6 +148,14 @@ const POSITIONS_CELTA = [
   "El pasado cercano", "Lo que viene", "Tu actitud", "Tu entorno",
   "Tus esperanzas y miedos", "El resultado",
 ];
+const SPREADS = {
+  tres: POSITIONS_3,
+  celta: POSITIONS_CELTA,
+  amor: ["Tú", "La otra persona", "Lo que los une", "Lo que duele", "Hacia dónde va"],
+  semana: ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
+  sino: ["La respuesta"],
+  dinero: ["Tu momento", "Lo que bloquea", "La oportunidad", "El consejo", "El resultado"],
+};
 function drawCards(count, positions) {
   const pool = [...DECK];
   const drawn = [];
@@ -337,6 +345,10 @@ app.get("/api/state", wrap(async (req, res) => {
   });
 }));
 
+app.get("/api/deck", wrap(async (_req, res) => {
+  res.json({ ok: true, cards: DECK.map((c) => cardOut(c, false)) });
+}));
+
 app.get("/api/today", wrap(async (_req, res) => {
   const { key, label } = cancunToday();
   const card = pickFrom(DECK, seedHash(`carta:${key}`));
@@ -448,11 +460,11 @@ app.post("/api/spread", wrap(async (req, res) => {
   const account = await requireAccount(req, res);
   if (!account) return;
   const type = req.body?.type;
-  if (!["tres", "celta"].includes(type)) return bad(res, 400, "Tirada no válida.");
+  if (!SPREADS[type]) return bad(res, 400, "Tirada no válida.");
   if (!isMember(account)) {
     return res.json({ ok: true, needsMembership: true, reading: null });
   }
-  const positions = type === "tres" ? POSITIONS_3 : POSITIONS_CELTA;
+  const positions = SPREADS[type];
   const drawn = drawCards(positions.length, positions);
   const row = await store.createReading({
     accountId: account.id, type, question: null,
@@ -740,10 +752,18 @@ app.use((err, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT || 3000);
-store.init()
-  .then(() => app.listen(port, () =>
-    console.log(`El Oráculo en puerto ${port} (store: ${store.kind})`)))
-  .catch((err) => {
-    console.error("[store] No se pudo iniciar la base de datos:", err);
-    process.exit(1);
-  });
+const storeReady = store.init();
+if (process.env.NETLIFY_SERVER_ENTRY === "1") {
+  // Netlify Server: la entrada netlify/server/index.mjs exporta la app;
+  // aquí solo esperamos la BD antes de atender peticiones dinámicas.
+  app.use((_req, _res, next) => { storeReady.then(() => next(), next); });
+} else {
+  storeReady
+    .then(() => app.listen(port, () =>
+      console.log(`El Oráculo en puerto ${port} (store: ${store.kind})`)))
+    .catch((err) => {
+      console.error("[store] No se pudo iniciar la base de datos:", err);
+      process.exit(1);
+    });
+}
+export { app };
