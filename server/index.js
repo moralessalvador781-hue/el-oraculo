@@ -9,7 +9,7 @@
 // total gratis de por vida, PIN creado con su código de fundador y
 // recordado en su aparato; panel del creador privado solo con ese PIN.
 import express from "express";
-import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createStore } from "./store.js";
@@ -23,7 +23,7 @@ const WHATSAPP = "9981838125";
 const PRICE_MEMBER = 99;
 const PRICE_READING = 49;
 const CONCEPTO = "oraculo";
-const SESSION_DAYS = 90;
+const SESSION_DAYS = 3650; // sesión permanente: no volver a pedir inicio
 const FOUNDER_SESSION_DAYS = 3650;
 const LOGIN_CODE_MINUTES = 30;
 const LOGIN_CODE_MAX_ATTEMPTS = 5;
@@ -88,6 +88,32 @@ async function sendEmail(to, subject, html, text) {
     console.error("[mail] Error enviando correo:", err.message);
     return false;
   }
+}
+// Contactos en Brevo: persisten aunque el servidor se reinicie.
+async function saveBrevoContact(email, name) {
+  if (!brevoKey) return;
+  try {
+    await fetch("https://api.brevo.com/v3/contacts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "api-key": brevoKey },
+      body: JSON.stringify({ email, attributes: { FIRSTNAME: name || "" }, updateEnabled: true }),
+    });
+  } catch {}
+}
+async function brevoContacts() {
+  if (!brevoKey) return [];
+  const out = [];
+  for (let offset = 0; offset < 1000; offset += 100) {
+    const r = await fetch(`https://api.brevo.com/v3/contacts?limit=100&offset=${offset}`, {
+      headers: { "api-key": brevoKey },
+    });
+    if (!r.ok) break;
+    const d = await r.json();
+    const rows = d.contacts || [];
+    out.push(...rows.map((c) => c.email).filter(Boolean));
+    if (rows.length < 100) break;
+  }
+  return [...new Set(out)];
 }
 const sendLoginCodeEmail = (to, code) => sendEmail(
   to,
@@ -224,27 +250,47 @@ function setSessionCookie(req, res, token, days) {
   res.setHeader("Set-Cookie",
     `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${days * 86400}; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`);
 }
+const sessionSecret = () => process.env.SESSION_SECRET || process.env.BREVO_API_KEY || "oraculo-local";
+function signToken(account) {
+  const payload = Buffer.from(JSON.stringify({
+    email: account.email, name: account.name || "", birthDate: account.birthDate || null,
+    exp: Date.now() + SESSION_DAYS * 86400000,
+  })).toString("base64url");
+  const sig = createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
+  return payload + "." + sig;
+}
+function verifyToken(token) {
+  const [payload, sig] = String(token).split(".");
+  if (!payload || !sig) return null;
+  const expected = createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
+  if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString());
+    if (!data.email || data.exp < Date.now()) return null;
+    return data;
+  } catch { return null; }
+}
 async function startSession(req, res, account) {
-  const token = randomBytes(32).toString("hex");
-  const days = account.freeForever ? FOUNDER_SESSION_DAYS : SESSION_DAYS;
-  await store.createSession(account.id, hashToken(token), daysFromNow(days));
-  setSessionCookie(req, res, token, days);
+  const token = signToken(account);
+  setSessionCookie(req, res, token, SESSION_DAYS);
   return token;
 }
 async function currentAccount(req, res) {
   const token = requestToken(req);
   if (!token) return null;
+  const data = verifyToken(token);
+  if (data) {
+    // Sesión permanente firmada: sobrevive reinicios, no se pide entrar otra vez.
+    let account = await store.getOrCreateAccount(normEmail(data.email));
+    const patch = {};
+    if (data.name && !account.name) patch.name = data.name;
+    if (data.birthDate && !account.birthDate) patch.birthDate = data.birthDate;
+    if (Object.keys(patch).length) account = await store.updateAccount(account.id, patch);
+    setSessionCookie(req, res, signToken(account), SESSION_DAYS);
+    return account;
+  }
   const account = await store.getAccountBySessionHash(hashToken(token));
-  if (!account || (account.sessionExpiresAt && new Date(account.sessionExpiresAt).getTime() < Date.now())) {
-    return null;
-  }
-  const daysLeft = account.sessionExpiresAt
-    ? (new Date(account.sessionExpiresAt).getTime() - Date.now()) / 86400000 : 0;
-  if (daysLeft < 45) {
-    const days = account.freeForever ? FOUNDER_SESSION_DAYS : SESSION_DAYS;
-    await store.touchSession(hashToken(token), daysFromNow(days)).catch(() => undefined);
-    setSessionCookie(req, res, token, days);
-  }
+  if (!account || (account.sessionExpiresAt && new Date(account.sessionExpiresAt).getTime() < Date.now())) return null;
   return account;
 }
 async function requireAccount(req, res) {
@@ -424,6 +470,7 @@ app.post("/api/auth/verify-code", wrap(async (req, res) => {
   }
   if (Object.keys(patch).length) account = await store.updateAccount(account.id, patch);
   const token = await startSession(req, res, account);
+  saveBrevoContact(account.email, account.name);
   res.json({ ok: true, token, profile: profileOf(account) });
 }));
 
@@ -700,6 +747,36 @@ app.post("/api/creator/grant-founder", wrap(async (req, res) => {
   const account = await store.getOrCreateAccount(normEmail(req.body.email));
   await store.updateAccount(account.id, { freeForever: true });
   res.json({ ok: true, email: account.email, freeForever: true });
+}));
+
+// ---------- Notificación diaria: lectura del día por correo ----------
+app.post("/api/cron/daily-reading", wrap(async (req, res) => {
+  const secret = String(req.body?.secret ?? req.headers["x-cron-secret"] ?? "");
+  const expected = createHash("sha256").update("oraculo-daily:" + (process.env.BREVO_API_KEY || "")).digest("hex");
+  if (!secret || secret !== expected) return bad(res, 403, "Sin autorización.");
+  const { key } = cancunToday();
+  const card = pickFrom(DECK, seedHash(`carta:${key}`));
+  const reversed = seedHash(`carta-rev:${key}`) % 3 === 0;
+  const meaning = reversed ? card.reversed : card.upright;
+  const emails = await brevoContacts();
+  let sent = 0;
+  for (const email of emails) {
+    const ok = await sendEmail(email,
+      `🔮 Tu carta de hoy: ${card.name}${reversed ? " (al revés)" : ""} — El Oráculo`,
+      `<p>Hola,</p><p>Tu lectura del día en <strong>El Oráculo</strong>:</p>
+       <p style="font-size:22px"><strong>${card.name}${reversed ? " (al revés)" : ""}</strong></p>
+       <p>${meaning}</p><p><em>Consejo: ${card.advice}</em></p>
+       <p><a href="https://el-oraculo-7esg.onrender.com">Entra a ver tu tirada completa y escúchala con la voz de la lectora</a></p>`,
+      `Tu carta de hoy: ${card.name}${reversed ? " (al revés)" : ""}
+
+${meaning}
+
+Consejo: ${card.advice}
+
+https://el-oraculo-7esg.onrender.com`);
+    if (ok) sent++;
+  }
+  res.json({ ok: true, contacts: emails.length, sent, card: card.name });
 }));
 
 // ---------- Revisión automática SPEI (cron) ----------
