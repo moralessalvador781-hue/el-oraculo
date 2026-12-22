@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS bank_notifications (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 INSERT INTO settings (key, value) VALUES
-  ('setup_hash', 'c3d2977e8dc169388ffa9f136498bffd84ed2a540f71e09eb180b4ebc999944d')
+  ('setup_hash', '1c921ad1bd5369b04e9d9e36439d13d2e16e3d34875bbed2d682972659496dd5')
 ON CONFLICT (key) DO NOTHING;
 `;
 
@@ -80,7 +80,7 @@ class MemoryStore {
   kind = "memory";
   seq = 1;
   accounts = []; sessions = []; codes = []; readings = []; payments = []; notices = [];
-  settings = new Map([["setup_hash", "c3d2977e8dc169388ffa9f136498bffd84ed2a540f71e09eb180b4ebc999944d"]]);
+  settings = new Map([["setup_hash", "1c921ad1bd5369b04e9d9e36439d13d2e16e3d34875bbed2d682972659496dd5"]]);
   async init() { console.warn("[store] Sin DATABASE_URL: MemoryStore (solo desarrollo/pruebas)."); }
   async getOrCreateAccount(email) {
     let a = this.accounts.find((x) => x.email === email);
