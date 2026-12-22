@@ -211,33 +211,60 @@ const orishaDe = (card) => ORISHA_POR_PALO[card.arcana] ?? ORISHA_POR_PALO.mayor
 function composePersonalReading(question, drawn) {
   const q = question.trim();
   const nombre = (q.match(/\b([A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,})\b/) || [])[1];
-  const esAmor = /ama|amor|quiere|extraña|pareja|novia|novio|esposa|esposo|piensa en mí|busca/i.test(q);
+  const quien = nombre && !/^(Qué|Que|Cómo|Como|Cuándo|Cuando|Dónde|Donde|Por|Porque|Porqué)$/.test(nombre) ? nombre : null;
+  const silencio = /dejó de hablar|dejo de hablar|no me habla|no contesta|no responde|me bloqueó|me bloqueo|se alejó|se alejo|desapareció|desaparecio/i.test(q);
+  const esAmor = silencio || /ama|amor|quiere|extraña|pareja|novia|novio|esposa|esposo|piensa en mí|busca/i.test(q);
   const esDinero = /dinero|trabajo|negocio|deuda|pagar|vender|empleo|cliente/i.test(q);
-  const quien = nombre && !/^(Qué|Que|Cómo|Como|Cuándo|Cuando|Dónde|Donde|Por)$/.test(nombre) ? nombre : null;
+  const fecha = q.match(/(\d{1,2})\s*(?:\/|de)\s*(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|\d{1,2})/i);
+  const cartas = drawn.map((d) => ({ d, card: DECK.find((c) => c.id === d.cardId) ?? DECK[0] }));
+  const derechas = cartas.filter(({ d }) => !d.reversed).length;
   const parts = [];
-  if (esAmor && quien) parts.push(`Sobre ${quien} y lo que siente por ti, las cartas hablan claro.`);
-  else if (esAmor) parts.push("Sobre ese amor que preguntas, las cartas hablan claro.");
-  else if (esDinero) parts.push("Sobre tu dinero y tu trabajo, las cartas hablan claro.");
-  else parts.push(`Sobre tu pregunta «${q}», las cartas hablan claro.`);
-  const labels = drawn.map((d) => d.position);
-  drawn.forEach((d, i) => {
-    const card = DECK.find((c) => c.id === d.cardId) ?? DECK[0];
-    const significado = d.reversed ? card.reversed : card.upright;
-    let aplicado = significado;
-    if (esAmor && quien) {
-      if (i === 0) aplicado = `Esto es lo que ${quien} trae por dentro: ${significado.charAt(0).toLowerCase()}${significado.slice(1)}`;
-      if (i === 1) aplicado = `Entre tú y ${quien} hoy se mueve esto: ${significado.charAt(0).toLowerCase()}${significado.slice(1)}`;
-      if (i === 2) aplicado = `Y hacia dónde va lo de ustedes: ${significado.charAt(0).toLowerCase()}${significado.slice(1)}`;
-    }
-    parts.push(`${labels[i] ?? "La carta"} — ${card.name}${d.reversed ? " (al revés)" : ""}: ${aplicado}`);
+  // Respuesta directa primero, a lo que preguntó
+  if (silencio && quien) {
+    const motivo = cartas[1].d.reversed
+      ? `${quien} se cerró porque algo le dolió o le dio miedo, y en vez de hablarlo prefirió callar`
+      : `${quien} se alejó para pensar: no es que no sienta, es que trae la cabeza y el corazón revueltos`;
+    parts.push(`Te respondo directo: ${motivo}. ${derechas >= 2 ? "Y ojo, las cartas dicen que ese silencio no es para siempre: hay vuelta si no la presionas." : "Las cartas piden que no la persigas ahorita; si insistes, se cierra más."}`);
+  } else if (esAmor && quien) {
+    parts.push(derechas >= 2
+      ? `Te respondo directo: sí, ${quien} siente algo real por ti, aunque no siempre lo demuestre como tú esperas.`
+      : `Te respondo directo: ${quien} hoy está cerrada o confundida; el sentimiento no está claro de su lado.`);
+  } else if (esDinero) {
+    parts.push(derechas >= 2
+      ? "Te respondo directo: el dinero se mueve a tu favor si actúas esta semana, no si esperas."
+      : "Te respondo directo: ahorita hay un bloqueo de dinero; primero ordena lo que debes y luego empuja.");
+  }
+  if (fecha && quien) parts.push(`Tomé en cuenta su fecha, ${fecha[0]}: su energía es de las que sienten profundo pero se guardan lo que les pasa.`);
+  const intro = esAmor && quien
+    ? [`Lo que ${quien} trae por dentro`, `Lo que pasó entre ustedes`, `Lo que viene si le das su espacio`]
+    : esDinero
+      ? ["Tu momento de dinero", "Lo que bloquea", "La oportunidad"]
+      : drawn.map((d) => d.position);
+  cartas.forEach(({ d, card }, i) => {
+    const m = d.reversed ? card.reversed : card.upright;
+    const aplicado = m.charAt(0).toLowerCase() + m.slice(1);
+    let frase;
+    if (silencio && quien) {
+      frase = [
+        `Antes del silencio había esto: ${aplicado} Por eso duele, porque no venían mal.`,
+        `El silencio viene de aquí: ${aplicado} Eso es lo que ${quien} no te ha dicho con palabras.`,
+        `Y esto se abre después: ${aplicado} Ahí está la puerta, si la tocas con calma y sin reclamo.`,
+      ][i] ?? aplicado;
+    } else if (esAmor && quien) {
+      frase = [
+        `Esto es lo que ${quien} siente: ${aplicado}`,
+        `Entre ustedes se mueve esto: ${aplicado}`,
+        `Hacia dónde va: ${aplicado}`,
+      ][i] ?? aplicado;
+    } else frase = aplicado.charAt(0).toUpperCase() + aplicado.slice(1);
+    parts.push(`${intro[i] ?? d.position} — ${card.name}${d.reversed ? " (al revés)" : ""}: ${frase}`);
   });
-  const last = DECK.find((c) => c.id === drawn[drawn.length - 1]?.cardId) ?? DECK[0];
+  const last = cartas[cartas.length - 1].card;
   const orisha = orishaDe(last);
-  parts.push(`La mirada del símbolo: ${last.name} no te condena ni te promete; te muestra el patrón que hoy puedes romper. Pregúntate qué parte de ti está hablando en esta carta.`);
   parts.push(`Consejo de los orishas — ${orisha.nombre} te acompaña: ${orisha.consejo}.`);
-  parts.push(esAmor && quien
-    ? `Para cerrar: ${last.advice} Si ${quien} te extraña, se va a notar en hechos, no en palabras: observa si te busca esta semana.`
-    : `Para cerrar: ${last.advice} Confía en tu proceso y da el primer paso esta misma semana.`);
+  parts.push(silencio && quien
+    ? `Mi consejo de lectora: no le mandes mensaje hoy. Déjala unos días, y cuando escribas, que sea corto, bonito y sin preguntarle por qué se fue. ${last.advice}`
+    : `Mi consejo de lectora: ${last.advice} Da el primer paso esta misma semana.`);
   return parts.join("\n\n");
 }
 async function createPersonalReading(accountId, question) {
