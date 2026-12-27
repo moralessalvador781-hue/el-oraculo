@@ -511,6 +511,51 @@ app.post("/api/webhooks/stripe", express.raw({ type: "application/json" }), wrap
 }));
 
 app.use(express.json({ limit: "1mb" }));
+// ---------- Voz humana de la lectora (Edge TTS neuronal, gratis) ----------
+// Voz femenina cálida es-MX-DaliaNeural sintetizada en el servidor; la
+// página reproduce el MP3 y solo cae a la voz del navegador si esto falla.
+const VOZ_NEURONAL = "es-MX-DaliaNeural";
+const vozCache = new Map(); // hash -> Buffer MP3
+let vozCacheBytes = 0;
+const vozLimite = new Map(); // ip -> [timestamps]
+function escaparXml(x){return x.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");}
+async function sintetizarVoz(texto){
+  const clave = createHash("sha256").update(VOZ_NEURONAL+"|"+texto).digest("hex");
+  if(vozCache.has(clave)) return vozCache.get(clave);
+  const { MsEdgeTTS, OUTPUT_FORMAT } = await import("msedge-tts");
+  const tts = new MsEdgeTTS();
+  await tts.setMetadata(VOZ_NEURONAL, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+  const { audioStream } = tts.toStream(escaparXml(texto), { rate: "-4%" });
+  const partes = [];
+  await Promise.race([
+    (async()=>{ for await (const p of audioStream) partes.push(p); })(),
+    new Promise((_,rej)=>setTimeout(()=>rej(new Error("voz timeout")),20000)),
+  ]);
+  const audio = Buffer.concat(partes);
+  if(audio.length < 1000) throw new Error("voz vacía");
+  vozCache.set(clave, audio); vozCacheBytes += audio.length;
+  while(vozCache.size > 200 || vozCacheBytes > 30*1024*1024){
+    const k = vozCache.keys().next().value;
+    vozCacheBytes -= vozCache.get(k).length; vozCache.delete(k);
+  }
+  return audio;
+}
+async function responderVoz(req,res,textoCrudo){
+  const texto = String(textoCrudo ?? "").replace(/\s+/g," ").trim().slice(0,600);
+  if(!texto) return bad(res,400,"Falta el texto.");
+  const ip = req.ip || "x"; const ahora = Date.now();
+  const marcas = (vozLimite.get(ip)||[]).filter(x=>ahora-x<60000);
+  if(marcas.length >= 90) return bad(res,429,"Demasiadas voces, espera un momento.");
+  marcas.push(ahora); vozLimite.set(ip,marcas);
+  try{
+    const audio = await sintetizarVoz(texto);
+    res.set({"Content-Type":"audio/mpeg","Cache-Control":"public, max-age=86400","X-Voz":VOZ_NEURONAL});
+    res.send(audio);
+  }catch(e){ console.error("[voz]",e.message); return bad(res,502,"Voz no disponible."); }
+}
+app.post("/api/voz", wrap(async (req,res)=>responderVoz(req,res,req.body?.texto)));
+app.get("/api/voz", wrap(async (req,res)=>responderVoz(req,res,String(req.query.texto??"").slice(0,200))));
+
 
 // ---------- Estado público y contenido del día ----------
 app.get("/api/state", wrap(async (req, res) => {

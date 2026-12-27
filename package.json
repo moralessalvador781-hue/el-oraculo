@@ -4,13 +4,16 @@
   "private": true,
   "type": "module",
   "description": "El Oráculo — tarot, horóscopo, numerología y rituales (versión pública con servidor propio)",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server/index.js",
     "test:e2e": "node scripts/e2e-test.mjs"
   },
   "dependencies": {
     "express": "^4.21.0",
-    "pg": "^8.13.0"
+    "pg": "^8.13.0",
+    "msedge-tts": "^2.1.1"
   }
 }
