@@ -446,7 +446,6 @@ async function preguntarEnVivo(){
     hablar(d.text);
   }catch(e){$('live-result').innerHTML='<p class="err">'+e.message+'</p>';}
 }
-async 
 // Esfera mágica tocable: humo morado en canvas ligero y señal del día.
 let ESFERA_TOQUES=0,ESFERA_ANIM=null;
 function tocarEsfera(){
@@ -492,7 +491,7 @@ function tocarEsfera(){
     if(sonidoActivo)hablar(texto);
   },650);
 }
-function salir(){await api('/api/auth/logout',{method:'POST',body:'{}'});localStorage.removeItem('oraculo_token');PROFILE=null;pintarPerfil();}
+async function salir(){await api('/api/auth/logout',{method:'POST',body:'{}'});localStorage.removeItem('oraculo_token');PROFILE=null;pintarPerfil();}
 async function guardarPerfil(){
   try{
     const d=await api('/api/profile',{method:'POST',body:JSON.stringify({birthDate:$('perfil-nacimiento').value})});
