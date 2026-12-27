@@ -1,7 +1,8 @@
 // El Oráculo — servidor Express (versión pública para Render + Neon).
 // Carta diaria, tirada de 3 cartas, Cruz Celta, biblioteca de rituales,
 // numerología y horóscopo (contenido completo del espacio original).
-// Membresía $99 MXN/mes y lectura extra $49: tarjeta con enlaces Stripe
+// Membresía $99 MXN/mes con 15 preguntas; extra $49 suma 10 preguntas
+// más dentro del mismo mes: tarjeta con enlaces Stripe
 // por entorno (STRIPE_LINK_MEMBRESIA / STRIPE_LINK_LECTURA) y transferencia
 // CLABE visible en la misma pantalla, concepto «oraculo», detección SPEI
 // leyendo Gmail. Registro correo + código de 6 dígitos (Brevo), cookie de
@@ -22,6 +23,8 @@ import {
 const WHATSAPP = "9981838125";
 const PRICE_MEMBER = 99;
 const PRICE_READING = 49;
+const MONTHLY_QUESTION_LIMIT = 15;
+const EXTRA_QUESTIONS = 10;
 const CONCEPTO = "oraculo";
 const SESSION_DAYS = 3650; // sesión permanente: no volver a pedir inicio
 const FOUNDER_SESSION_DAYS = 3650;
@@ -92,7 +95,7 @@ async function sendEmail(to, subject, html, text) {
 // Contactos en Brevo: persisten aunque el servidor se reinicie.
 async function ensureBrevoAttributes() {
   if (!brevoKey) return;
-  for (const name of ["USERNAME", "PASS_HASH", "Q_MONTH", "Q_COUNT"]) {
+  for (const name of ["USERNAME", "PASS_HASH", "Q_MONTH", "Q_COUNT", "Q_BONUS_MONTH", "Q_BONUS_COUNT", "Q_BONUS_PAYMENTS"]) {
     try {
       await fetch("https://api.brevo.com/v3/contacts/attributes/normal/" + name, {
         method: "POST",
@@ -391,6 +394,40 @@ async function requireAccount(req, res) {
 }
 
 // ---------- Ajustes / pago ----------
+
+// Conteo mensual y bono extra en Brevo: persisten entre reinicios y el
+// folio acreditado evita sumar dos veces el mismo pago al recargar/reintentar.
+async function saveBrevoAttributes(email, attributes) {
+  if (!brevoKey) return false;
+  try {
+    const r = await fetch("https://api.brevo.com/v3/contacts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "api-key": brevoKey },
+      body: JSON.stringify({ email, updateEnabled: true, attributes }),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+async function questionUsage(email) {
+  const month = monthKey();
+  const c = await brevoContactFull(email);
+  const a = c?.attributes ?? {};
+  const count = a.Q_MONTH === month ? Math.max(0, Number(a.Q_COUNT ?? 0) || 0) : 0;
+  const bonus = a.Q_BONUS_MONTH === month ? Math.max(0, Number(a.Q_BONUS_COUNT ?? 0) || 0) : 0;
+  const credited = String(a.Q_BONUS_PAYMENTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  return { month, count, bonus, credited, limit: MONTHLY_QUESTION_LIMIT + bonus };
+}
+async function creditExtraQuestions(payment) {
+  const usage = await questionUsage(payment.email);
+  if (usage.credited.includes(payment.folio)) return true; // ya acreditado: no duplicar
+  const credited = [...usage.credited, payment.folio].slice(-50);
+  return saveBrevoAttributes(payment.email, {
+    Q_BONUS_MONTH: usage.month,
+    Q_BONUS_COUNT: usage.bonus + EXTRA_QUESTIONS,
+    Q_BONUS_PAYMENTS: credited.join(","),
+  });
+}
+
 async function loadSettings() {
   const map = await store.getAllSettings();
   return {
@@ -408,6 +445,7 @@ async function loadSettings() {
 function paymentInfo(s) {
   return {
     priceMember: PRICE_MEMBER, priceReading: PRICE_READING,
+    monthlyQuestionLimit: MONTHLY_QUESTION_LIMIT, extraQuestions: EXTRA_QUESTIONS,
     concepto: CONCEPTO, clabe: s.clabe || null, titular: s.titular || null,
     whatsapp: s.whatsapp,
     stripeMembresia: s.stripeMembresia || null,
@@ -415,7 +453,7 @@ function paymentInfo(s) {
   };
 }
 
-/** Confirma un pago pendiente: membresía +30 días o genera la lectura. */
+/** Confirma un pago pendiente: membresía +30 días o bono de 10 preguntas. */
 async function confirmPayment(paymentId, method) {
   const pending = await store.listPayments("pending");
   const payment = pending.find((p) => p.id === paymentId);
@@ -432,8 +470,9 @@ async function confirmPayment(paymentId, method) {
     });
     await sendAccessEmail(payment.email, "Membresía de El Oráculo ($99/mes)");
   } else {
-    await createPersonalReading(account.id, payment.question ?? "Lectura personalizada");
-    await sendAccessEmail(payment.email, "Lectura extra de El Oráculo ($49)");
+    const credited = await creditExtraQuestions(payment);
+    if (!credited) return false; // queda pendiente para reintentar, sin cobrar dos veces
+    await sendAccessEmail(payment.email, "10 preguntas adicionales de El Oráculo ($49), válidas este mes");
   }
   await store.updatePayment(payment.id, { status: "confirmed", method });
   console.log(`[pagos] Confirmado: ${payment.email} ${payment.kind} $${payment.amount} (${method})`);
@@ -494,16 +533,47 @@ app.get("/api/today", wrap(async (_req, res) => {
   const reversed = seedHash(`carta-rev:${key}`) % 3 === 0;
   const moon = moonPhase(new Date());
   const ritual = RITUALS.find((r) => r.moonId === moon.phase.id) ?? null;
-  const horoscopes = SIGNS.map((sign) => {
-    const texts = HOROSCOPE_TEXTS[sign.id] ?? [""];
-    const idx = seedHash(`horo:${key}:${sign.id}`) % texts.length;
-    const seed = seedHash(`suerte:${key}:${sign.id}`);
+  const fechaCancun = new Date(`${key}T12:00:00Z`);
+  const diaSemana = (fechaCancun.getUTCDay() + 6) % 7; // lunes = 0
+  const lunes = new Date(fechaCancun); lunes.setUTCDate(fechaCancun.getUTCDate() - diaSemana);
+  const semanaKey = lunes.toISOString().slice(0, 10);
+  const mesKey = key.slice(0, 7);
+  const AMOR = [
+    "una palabra dulce abre la puerta que esperabas", "no persigas: deja que te busquen y observa",
+    "un gesto sencillo vale más que mil promesas", "habla claro hoy y se acaba un malentendido",
+    "alguien piensa en ti más de lo que demuestra", "cuida tu corazón: no todo el que vuelve merece entrar",
+    "el cariño se nota en hechos, fíjate en eso", "una plática tranquila acomoda lo que dolía",
+  ];
+  const DINERO = [
+    "cuida un gasto chico que se repite y ciérrale la llave", "un pendiente de pago se acomoda si lo enfrentas temprano",
+    "no prestes lo que no te sobra", "una oportunidad llega por una conversación, escucha completo",
+    "ordena una cuenta y se te aclara la cabeza", "lo seguro vale doble: nada de apuestas con tu dinero",
+    "tu trabajo se nota; pide lo justo sin miedo", "antes de comprar, espera un día y decide con calma",
+  ];
+  const ENERGIA = [
+    "tu energía sube si duermes a tu hora", "respira antes de responder y todo sale mejor",
+    "tu intuición está fina: hazle caso", "suelta una preocupación antes de dormir",
+    "un rato de sol y agua te recarga", "no cargues pendientes ajenos hoy",
+    "tu cuerpo pide ritmo, no prisa", "cierra el día agradeciendo algo concreto",
+  ];
+  const horoscopoPeriodo = (periodo, periodoKey) => SIGNS.map((sign) => {
+    const pick = (arr, campo) => arr[seedHash(`horo:${periodo}:${periodoKey}:${sign.id}:${campo}`) % arr.length];
+    const amor = pick(AMOR, "amor"), dinero = pick(DINERO, "dinero"), energia = pick(ENERGIA, "energia");
+    const seed = seedHash(`suerte:${periodo}:${periodoKey}:${sign.id}`);
+    const cuando = periodo === "dia" ? "Hoy" : periodo === "semana" ? "Esta semana" : "Este mes";
     return {
       signId: sign.id, name: sign.name, glyph: sign.glyph, dates: sign.dates,
-      element: sign.element, text: texts[idx] ?? "",
+      element: sign.element, amor, dinero, energia,
+      text: `${cuando}, ${sign.name}: en el amor, ${amor}. En el dinero, ${dinero}. Tu energía: ${energia}.`,
       luckyNumber: (seed % 99) + 1, luckyColor: pickFrom(LUCKY_COLORS, seed),
     };
   });
+  const horoscopes = horoscopoPeriodo("dia", key);
+  const horoscopePeriods = {
+    dia: { label: "Horóscopo de hoy", key, horoscopes },
+    semana: { label: "Horóscopo de la semana", key: semanaKey, horoscopes: horoscopoPeriodo("semana", semanaKey) },
+    mes: { label: "Horóscopo del mes", key: mesKey, horoscopes: horoscopoPeriodo("mes", mesKey) },
+  };
   res.json({
     ok: true, dateKey: key, dateLabel: label,
     dailyCard: cardOut(card, reversed),
@@ -512,7 +582,7 @@ app.get("/api/today", wrap(async (_req, res) => {
       intention: moon.phase.intention, text: moon.phase.text,
       illumination: moon.illumination, ritualId: ritual?.id ?? null,
     },
-    horoscopes,
+    horoscopes, horoscopePeriods,
   });
 }));
 
@@ -653,7 +723,7 @@ app.post("/api/auth/login-password", wrap(async (req, res) => {
 }));
 
 // ---------- Lectura en vivo: preguntas abiertas ----------
-// 1 pregunta gratis al público; con membresía, 20 preguntas al mes.
+// 1 pregunta gratis al público; con membresía, 15 al mes + bonos de 10.
 const guestFreeUsed = new Set();
 app.post("/api/live-question", wrap(async (req, res) => {
   const question = String(req.body?.question ?? "").trim();
@@ -662,24 +732,18 @@ app.post("/api/live-question", wrap(async (req, res) => {
   let remaining = null;
   if (account && isMember(account)) {
     if (!account.freeForever) {
-      const month = monthKey();
-      let count = 0;
-      const c = await brevoContactFull(account.email);
-      if (c?.attributes?.Q_MONTH === month) count = Number(c.attributes.Q_COUNT ?? 0);
-      if (count >= 20) return bad(res, 403, "Ya usaste tus 20 preguntas de este mes. El próximo mes se renuevan.");
-      count += 1;
-      remaining = 20 - count;
-      await fetch("https://api.brevo.com/v3/contacts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "api-key": brevoKey },
-        body: JSON.stringify({ email: account.email, updateEnabled: true,
-          attributes: { Q_MONTH: month, Q_COUNT: count } }),
-      }).catch(() => {});
+      const usage = await questionUsage(account.email);
+      if (usage.count >= usage.limit) {
+        return bad(res, 403, `Ya usaste tus ${usage.limit} preguntas de este mes. Por $49 MXN sumas 10 preguntas más dentro de este mismo mes.`);
+      }
+      const count = usage.count + 1;
+      remaining = usage.limit - count;
+      await saveBrevoAttributes(account.email, { Q_MONTH: usage.month, Q_COUNT: count });
     }
   } else {
     const guestId = String(req.body?.guestId ?? "").slice(0, 80);
     if (!guestId || guestFreeUsed.has(guestId)) {
-      return bad(res, 403, "Tu pregunta gratis ya se usó. Con la membresía de $99/mes tienes 20 preguntas al mes.");
+      return bad(res, 403, "Tu pregunta gratis ya se usó. Con la membresía de $99/mes tienes 15 preguntas al mes.");
     }
     guestFreeUsed.add(guestId);
   }
@@ -769,6 +833,7 @@ app.get("/api/rituals", wrap(async (req, res) => {
         id: r.id, title: r.title, intention: r.intention, moon: r.moon,
         moonId: r.moonId ?? null, time: r.time, free: Boolean(r.free), locked,
         materials: locked ? [] : r.materials, steps: locked ? [] : r.steps,
+        video: locked ? null : true,
       };
     }),
   });
@@ -819,8 +884,8 @@ app.post("/api/checkout", wrap(async (req, res) => {
   const { kind, method, question } = req.body ?? {};
   if (!["membresia", "lectura"].includes(kind)) return bad(res, 400, "Compra no válida.");
   if (!["stripe", "spei"].includes(method)) return bad(res, 400, "Elige cómo pagar.");
-  if (kind === "lectura" && (typeof question !== "string" || question.trim().length < 5)) {
-    return bad(res, 400, "Escribe tu pregunta para la lectura.");
+  if (kind === "lectura" && !isMember(account)) {
+    return bad(res, 403, "Las 10 preguntas adicionales son para quien ya tiene membresía activa.");
   }
   if (account.freeForever) return bad(res, 400, "Eres el fundador: tu acceso es gratis de por vida.");
   const s = await loadSettings();
@@ -835,7 +900,7 @@ app.post("/api/checkout", wrap(async (req, res) => {
   const payment = await store.createPayment({
     folio: newFolio(), accountId: account.id, email: account.email,
     kind, amount, method,
-    question: kind === "lectura" ? question.trim().slice(0, 300) : null,
+    question: null,
   });
   res.status(201).json({
     ok: true, folio: payment.folio, amount, kind, method,
@@ -843,9 +908,11 @@ app.post("/api/checkout", wrap(async (req, res) => {
     clabe: method === "spei" ? s.clabe : null,
     titular: method === "spei" ? (s.titular || null) : null,
     concepto: CONCEPTO, whatsapp: s.whatsapp,
-    note: method === "stripe"
-      ? "Paga con el mismo correo de tu cuenta y tu acceso se activa solo; aquí mismo verás la confirmación."
-      : `Transfiere el monto exacto con concepto «${CONCEPTO}» y tu acceso se activa solo en minutos; aquí mismo verás la confirmación.`,
+    note: kind === "lectura"
+      ? "Al confirmarse tu pago se suman 10 preguntas a tu cuenta, válidas dentro de este mismo mes."
+      : method === "stripe"
+        ? "Paga con el mismo correo de tu cuenta y tu acceso se activa solo; aquí mismo verás la confirmación."
+        : `Transfiere el monto exacto con concepto «${CONCEPTO}» y tu acceso se activa solo en minutos; aquí mismo verás la confirmación.`,
   });
 }));
 

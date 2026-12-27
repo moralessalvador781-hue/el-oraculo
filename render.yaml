@@ -29,7 +29,7 @@ services:
       - key: DATABASE_URL_UNPOOLED
         sync: false
       # Enlaces de pago Stripe (se crean en el Panel de Stripe):
-      # membresía $99 MXN/mes y lectura extra $49 MXN.
+      # membresía $99 MXN/mes con 15 preguntas y $49 MXN por 10 preguntas más este mes.
       - key: STRIPE_LINK_MEMBRESIA
         sync: false
       - key: STRIPE_LINK_LECTURA

@@ -56,9 +56,11 @@ try {
     state.data.payment.clabe === "646180157000000000" &&
     state.data.payment.titular === "Titular de Prueba" &&
     state.data.payment.concepto === "oraculo" &&
-    state.data.payment.priceMember === 99 && state.data.payment.priceReading === 49);
-  check("sin enlaces Stripe: null (mensaje en pantalla)",
-    state.data.payment.stripeMembresia === null && state.data.payment.stripeLectura === null);
+    state.data.payment.priceMember === 99 && state.data.payment.priceReading === 49 &&
+    state.data.payment.monthlyQuestionLimit === 15 && state.data.payment.extraQuestions === 10);
+  check("enlaces Stripe propios de El Oráculo",
+    state.data.payment.stripeMembresia === "https://buy.stripe.com/5kQ8wO1ATg4zfYe7OPfQI00" &&
+    state.data.payment.stripeLectura === "https://buy.stripe.com/cNidR82EX5pV3bs6KLfQI01");
   check("PIN sin crear al inicio", state.data.pinSet === false);
 
   const today = await req("/api/today");
@@ -66,9 +68,19 @@ try {
     Boolean(today.data.dailyCard?.name) && Boolean(today.data.moon?.name) &&
     today.data.horoscopes.length === 12);
 
+  check("horóscopos día/semana/mes: 12 signos con amor, dinero y energía",
+    ["dia", "semana", "mes"].every((p) =>
+      today.data.horoscopePeriods?.[p]?.horoscopes?.length === 12 &&
+      today.data.horoscopePeriods[p].horoscopes.every((h) => h.amor && h.dinero && h.energia)));
+  const home2 = home;
+  check("esfera mágica y pestañas de horóscopo en portada",
+    home2.includes("esfera-magica") && home2.includes("verHoroscopo('semana')") && home2.includes("15 preguntas"));
+
   const ritualsAnon = await req("/api/rituals");
   check("rituales: 30, algunos gratis y otros con candado sin sesión",
-    ritualsAnon.data.rituals.length === 30 &&
+    ritualsAnon.data.rituals.length >= 30 &&
+    ritualsAnon.data.rituals.filter((r) => !r.locked).every((r) => r.video === true) &&
+    ritualsAnon.data.rituals.filter((r) => r.locked).every((r) => r.video === null) &&
     ritualsAnon.data.rituals.some((r) => !r.locked && r.steps.length > 0) &&
     ritualsAnon.data.rituals.some((r) => r.locked && r.steps.length === 0));
 
@@ -107,8 +119,11 @@ try {
   check("checkout SPEI: folio, CLABE, concepto oraculo, $99",
     compra.status === 201 && compra.data.clabe === "646180157000000000" &&
     compra.data.concepto === "oraculo" && compra.data.amount === 99);
+  const extra = await post("/api/checkout", { kind: "lectura", method: "spei" }, cookie);
+  check("checkout 10 preguntas extra $49 sin pregunta previa",
+    extra.status === 201 && extra.data.amount === 49 && extra.data.note.includes("10 preguntas"));
   const tarjeta = await post("/api/checkout", { kind: "membresia", method: "stripe" }, cookie);
-  check("tarjeta sin enlace Stripe: aviso claro 503", tarjeta.status === 503);
+  check("tarjeta con enlace Stripe propio", tarjeta.status === 201 && tarjeta.data.stripeLink.includes("buy.stripe.com"));
   const estadoPago = await req(`/api/payments/${compra.data.folio}/status`, {}, cookie);
   check("estado del pago pendiente", estadoPago.data.status === "pending");
 
@@ -124,7 +139,7 @@ try {
       setPin.data.ok === true && setPin.data.profile?.isFounder === true);
     const data = await post("/api/creator/data", { pin: "1234" });
     check("panel: usuarios y pago pendiente visible",
-      data.data.totalUsers >= 2 && data.data.pending.length === 1);
+      data.data.totalUsers >= 2 && data.data.pending.length === 2);
     const decide = await post("/api/creator/decide-payment",
       { pin: "1234", paymentId: data.data.pending[0].id, approve: true });
     check("confirmar pago a mano", decide.data.ok === true);

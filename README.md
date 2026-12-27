@@ -2,7 +2,7 @@
 
 Tarot, horóscopo, numerología y biblioteca de rituales. Carta del día,
 tirada de 3 cartas, Cruz Celta (10), lectura personalizada incluida cada
-mes, membresía **$99 MXN/mes** y lectura extra **$49 MXN**.
+mes, membresía **$99 MXN/mes con 15 preguntas** y **$49 MXN por 10 preguntas más** dentro del mismo mes.
 
 ## Cómo corre
 
