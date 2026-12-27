@@ -711,8 +711,8 @@ window.addEventListener("appinstalled",function(){btn.style.display="none";});})
 (function(){
 var btn=document.getElementById('btn-musica');
 var ctx=null,master=null,padGain=null,sonando=false,temporizadores=[];
-var pref='on';try{pref=localStorage.getItem('oraculo-musica')||'on';}catch(e){}
-function pintar(){btn.textContent=sonando?'🔔 Música: sí':'🔕 Música: no';btn.classList.toggle('apagada',!sonando);btn.setAttribute('aria-pressed',sonando?'true':'false');}
+var quiereSonar=true;try{localStorage.removeItem('oraculo-musica');}catch(e){}
+function pintar(){btn.textContent=quiereSonar?'🔔 Música: sí':'🔕 Música: no';btn.classList.toggle('apagada',!quiereSonar);btn.setAttribute('aria-pressed',quiereSonar?'true':'false');}
 function nota(freq,dur,vol,tipo){
   if(!ctx)return;var t=ctx.currentTime;
   var o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();
@@ -765,7 +765,7 @@ function arrancar(){
     master.connect(delay);delay.connect(fb);fb.connect(delay);delay.connect(wet);wet.connect(comp);
   }
   ctx.resume();
-  sonando=true;pref='on';try{localStorage.setItem('oraculo-musica','on');}catch(e){}
+  sonando=true;quiereSonar=true;
   var t=ctx.currentTime;master.gain.cancelScheduledValues(t);
   master.gain.setValueAtTime(master.gain.value,t);
   master.gain.linearRampToValueAtTime(.5,t+2.5);
@@ -773,18 +773,20 @@ function arrancar(){
   pintar();
 }
 function parar(){
-  sonando=false;pref='off';try{localStorage.setItem('oraculo-musica','off');}catch(e){}
+  sonando=false;quiereSonar=false;
   temporizadores.forEach(clearTimeout);temporizadores=[];
   if(ctx&&master){var t=ctx.currentTime;master.gain.cancelScheduledValues(t);
     master.gain.setValueAtTime(master.gain.value,t);
     master.gain.linearRampToValueAtTime(0,t+1.2);}
   pintar();
 }
-btn.addEventListener('click',function(e){e.stopPropagation();sonando?parar():arrancar();});
-// arranca tras el primer toque en cualquier parte, si no la apagó antes
-function primerToque(){if(pref!=='off'&&!sonando)arrancar();
-  document.removeEventListener('pointerdown',primerToque);}
-document.addEventListener('pointerdown',primerToque);
+btn.addEventListener('click',function(e){e.stopPropagation();quiereSonar?parar():arrancar();});
+// siempre encendida por defecto: intenta al cargar y arranca en el primer gesto
+function intentar(){if(!quiereSonar)return;
+  if(!sonando)arrancar();else if(ctx&&ctx.state==='suspended')ctx.resume();}
+['pointerdown','touchstart','click','keydown'].forEach(function(ev){
+  document.addEventListener(ev,intentar,{passive:true});});
+intentar();
 // baja el volumen mientras habla la lectora
 setInterval(function(){
   if(!ctx||!master||!sonando)return;
@@ -797,7 +799,7 @@ setInterval(function(){
 },700);
 document.addEventListener('visibilitychange',function(){
   if(!ctx)return;
-  if(document.hidden)ctx.suspend();else if(sonando)ctx.resume();
+  if(document.hidden)ctx.suspend();else if(sonando&&quiereSonar)ctx.resume();
 });
 pintar();
 })();
