@@ -72,12 +72,15 @@ button.sel{background:#f5d97e!important;color:#14102b!important;font-weight:700}
 .ritual-abrir{display:inline-block;margin-top:8px;color:var(--gold);font-weight:700}
 </style>
 <style>
-.esfera-box{overflow:hidden}
-.esfera-wrap{position:relative;width:190px;height:215px;margin:8px auto 2px}
-#esfera-magica{position:absolute;left:50%;top:8px;width:150px;height:150px;transform:translateX(-50%);border-radius:50%;border:2px solid rgba(245,217,126,.75);cursor:pointer;padding:0;overflow:hidden;background:radial-gradient(circle at 34% 28%,rgba(255,255,255,.9),rgba(196,154,255,.55) 22%,rgba(91,42,160,.78) 58%,rgba(24,10,58,.96) 100%);box-shadow:0 0 28px rgba(150,90,255,.45),inset -18px -22px 38px rgba(0,0,0,.45),inset 14px 16px 30px rgba(255,255,255,.28);-webkit-tap-highlight-color:transparent}
-#esfera-magica.activa{box-shadow:0 0 58px rgba(190,110,255,.95),0 0 110px rgba(130,70,255,.55),inset -18px -22px 38px rgba(0,0,0,.35),inset 14px 16px 34px rgba(255,255,255,.4)}
-#esfera-humo{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.esfera-base{position:absolute;left:50%;bottom:8px;width:128px;height:42px;transform:translateX(-50%);background:linear-gradient(#8a6428,#3a2560);clip-path:polygon(22% 0,78% 0,100% 100%,0 100%);border-radius:8px;box-shadow:0 12px 22px rgba(0,0,0,.4)}
+.esfera-box{overflow:hidden;background:radial-gradient(ellipse at 50% 38%,rgba(124,58,237,.28),rgba(20,16,43,0) 62%)}
+.esfera-wrap{position:relative;width:224px;height:308px;margin:6px auto 2px}
+#esfera-magica{position:absolute;left:50%;top:0;width:216px;height:297px;transform:translateX(-50%);border:0;border-radius:30px;cursor:pointer;padding:0;overflow:hidden;background:radial-gradient(circle at 50% 36%,rgba(196,154,255,.5),rgba(24,10,58,.96) 68%);box-shadow:0 18px 44px rgba(0,0,0,.55),0 0 34px rgba(150,90,255,.4);-webkit-tap-highlight-color:transparent;transition:box-shadow .45s ease}
+#esfera-magica img.esfera-foto{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .7s ease,transform 1.1s ease,filter 1.1s ease;pointer-events:none}
+#esfera-magica img.esfera-foto.lista{opacity:1}
+#esfera-magica.activa{box-shadow:0 18px 48px rgba(0,0,0,.55),0 0 64px rgba(190,110,255,.95),0 0 124px rgba(130,70,255,.55)}
+#esfera-magica.activa img.esfera-foto{transform:scale(1.045);filter:brightness(1.22) saturate(1.18)}
+#esfera-humo{position:absolute;left:11%;top:5%;width:78%;height:57%;border-radius:50%;pointer-events:none;mix-blend-mode:screen;opacity:.9}
+.esfera-base{display:none}
 #esfera-senal{min-height:52px;font-size:1.08rem;color:#f5e6bd}
 </style>
 </head>
@@ -124,7 +127,7 @@ button.sel{background:#f5d97e!important;color:#14102b!important;font-weight:700}
       <p class="muted">Tócala y recibe tu señal del día.</p>
       <div class="esfera-wrap">
         <button id="esfera-magica" type="button" aria-label="Tocar la esfera mágica" onclick="tocarEsfera()">
-          <canvas id="esfera-humo" width="300" height="300" aria-hidden="true"></canvas>
+          <img class="esfera-foto" id="esfera-foto" alt="Esfera de cristal real sobre base dorada, con humo morado dentro" loading="lazy" decoding="async"><canvas id="esfera-humo" width="300" height="300" aria-hidden="true"></canvas>
         </button>
         <div class="esfera-base" aria-hidden="true"></div>
       </div>
@@ -446,7 +449,11 @@ async function preguntarEnVivo(){
     hablar(d.text);
   }catch(e){$('live-result').innerHTML='<p class="err">'+e.message+'</p>';}
 }
-// Esfera mágica tocable: humo morado en canvas ligero y señal del día.
+// Esfera real: foto de cristal cargada diferida (52 KB) al acercarse a pantalla.
+(function(){let cargada=false;function cargarEsferaReal(){if(cargada)return;cargada=true;const s=document.createElement('script');s.src='/esfera-real.js?v=20261227';s.onload=function(){const img=document.getElementById('esfera-foto');if(img&&window.ESFERA_REAL_IMG){img.onload=function(){img.classList.add('lista');};img.src=window.ESFERA_REAL_IMG;}};document.body.appendChild(s);}
+const caja=document.querySelector('.esfera-box');
+if(caja&&'IntersectionObserver' in window){const io=new IntersectionObserver(function(es){if(es.some(function(e){return e.isIntersecting;})){io.disconnect();cargarEsferaReal();}},{rootMargin:'320px'});io.observe(caja);}else if('requestIdleCallback' in window)requestIdleCallback(cargarEsferaReal);else setTimeout(cargarEsferaReal,900);})();
+// Esfera mágica tocable: cristal real, humo morado en canvas ligero y señal del día.
 let ESFERA_TOQUES=0,ESFERA_ANIM=null;
 function tocarEsfera(){
   const senales=[
@@ -519,14 +526,14 @@ let ULTIMA_TIRADA=null,CARTA_DIA=null,VOZ_GEN=0;
 function vozLectora(){
   const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('es'));
   if(!vs.length)return null;
-  const calidas=['paulina','mónica','monica','luciana','sabina','dalia','renata','elena','laura','carmen','soledad','marisol','ximena','valentina','camila','isabela','google español','microsoft sabina','microsoft dalia'];
+  const calidas=['paulina','mónica','monica','luciana','sabina','dalia','angélica','angelica','maría','maria','fernanda','sofía','sofia','andrea','lucía','lucia','renata','elena','laura','carmen','soledad','marisol','ximena','valentina','camila','isabela','google español','microsoft sabina','microsoft dalia'];
   const masculinas=['jorge','diego','carlos','juan','miguel','pablo','raul','raúl','male','hombre'];
   let mejor=null,mejorPuntos=-1;
   for(const v of vs){
     const nombre=v.name.toLowerCase(),lang=v.lang.toLowerCase();let puntos=0;
     calidas.forEach((n,i)=>{if(nombre.includes(n))puntos+=100-i;});
     if(/female|mujer|woman/.test(nombre))puntos+=40;
-    if(/natural|neural|premium|enhanced|mejorada/.test(nombre))puntos+=25;
+    if(/natural|neural|premium|enhanced|mejorada/.test(nombre))puntos+=38;
     if(lang==='es-mx')puntos+=30;else if(/419|es-us/.test(lang))puntos+=20;else if(lang.startsWith('es'))puntos+=8;
     if(v.localService)puntos+=5;
     if(masculinas.some(n=>nombre.includes(n)))puntos-=200;
@@ -546,12 +553,12 @@ function hablar(texto){
     const frase=frases[i++].trim();if(!frase){siguiente();return;}
     const u=new SpeechSynthesisUtterance(frase);
     const v=vozLectora();if(v){u.voice=v;u.lang=v.lang;}else u.lang='es-MX';
-    u.rate=0.88;u.pitch=1.02;u.volume=0.95;
-    u.onend=()=>{if(gen===VOZ_GEN)setTimeout(siguiente,380);};
+    u.rate=0.82;u.pitch=0.96;u.volume=0.92;
+    u.onend=()=>{if(gen===VOZ_GEN)setTimeout(siguiente,620);};
     u.onerror=()=>{if(gen===VOZ_GEN)setTimeout(siguiente,200);};
     speechSynthesis.speak(u);
   };
-  setTimeout(siguiente,120);
+  setTimeout(siguiente,220);
 }
 function callarVoz(){VOZ_GEN++;if('speechSynthesis' in window)speechSynthesis.cancel();}
 if('speechSynthesis' in window){speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>vozLectora();}
