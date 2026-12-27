@@ -701,5 +701,106 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();def
 btn.addEventListener("click",function(){if(!deferred)return;deferred.prompt();deferred.userChoice.then(function(){deferred=null;btn.style.display="none";});});
 window.addEventListener("appinstalled",function(){btn.style.display="none";});})();
 </script>
+
+<style>
+#btn-musica{position:fixed;top:14px;right:14px;z-index:60;min-height:48px;padding:10px 14px;border-radius:999px;border:1px solid #6b5cae;background:rgba(29,23,64,.92);color:#f5d97e;font-size:15px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+#btn-musica.apagada{color:#b9b3d9;opacity:.85}
+</style>
+<button id="btn-musica" type="button" aria-label="Música mística de ambiente">🔔 Música</button>
+<script>
+(function(){
+var btn=document.getElementById('btn-musica');
+var ctx=null,master=null,padGain=null,sonando=false,temporizadores=[];
+var pref='on';try{pref=localStorage.getItem('oraculo-musica')||'on';}catch(e){}
+function pintar(){btn.textContent=sonando?'🔔 Música: sí':'🔕 Música: no';btn.classList.toggle('apagada',!sonando);btn.setAttribute('aria-pressed',sonando?'true':'false');}
+function nota(freq,dur,vol,tipo){
+  if(!ctx)return;var t=ctx.currentTime;
+  var o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();
+  o.type=tipo||'sine';o.frequency.value=freq;o2.type='sine';o2.frequency.value=freq*2.76;
+  var g2=ctx.createGain();g2.gain.value=.18;
+  f.type='lowpass';f.frequency.value=2400;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);
+  g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g);o2.connect(g2);g2.connect(g);g.connect(f);f.connect(master);
+  o.start(t);o2.start(t);o.stop(t+dur+.1);o2.stop(t+dur+.1);
+}
+var acordes=[[110,164.81,261.63],[87.31,174.61,220],[98,196,246.94],[110,164.81,329.63]];
+var ci=0;
+function pad(){
+  if(!sonando||!ctx)return;
+  var t=ctx.currentTime,ac=acordes[ci++%acordes.length];
+  ac.forEach(function(freq,i){
+    var o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();
+    o.type=i?'triangle':'sine';o.frequency.value=freq;o.detune.value=(i-1)*4;
+    f.type='lowpass';f.frequency.value=900;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.035,t+4);
+    g.gain.setValueAtTime(.035,t+9);g.gain.linearRampToValueAtTime(0,t+14);
+    o.connect(f);f.connect(g);g.connect(padGain);o.start(t);o.stop(t+14.2);
+  });
+  temporizadores.push(setTimeout(pad,11000));
+}
+var escala=[440,523.25,587.33,659.25,783.99,880];
+function campana(){
+  if(!sonando||!ctx)return;
+  nota(escala[Math.floor(Math.random()*escala.length)],5.5,.05,'sine');
+  if(Math.random()<.45)temporizadores.push(setTimeout(function(){if(sonando)nota(escala[Math.floor(Math.random()*escala.length)],4.5,.032,'sine');},900+Math.random()*1400));
+  temporizadores.push(setTimeout(campana,3800+Math.random()*5200));
+}
+function cuenco(){
+  if(!sonando||!ctx)return;
+  nota(196,9,.055,'sine');nota(294,8,.025,'sine');
+  temporizadores.push(setTimeout(cuenco,17000+Math.random()*12000));
+}
+function arrancar(){
+  if(sonando)return;
+  var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  if(!ctx){
+    ctx=new AC();master=ctx.createGain();master.gain.value=0;
+    var comp=ctx.createDynamicsCompressor();
+    master.connect(comp);comp.connect(ctx.destination);
+    padGain=ctx.createGain();padGain.gain.value=.8;padGain.connect(master);
+    // eco suave de templo
+    var delay=ctx.createDelay(1);delay.delayTime.value=.42;
+    var fb=ctx.createGain();fb.gain.value=.28;var wet=ctx.createGain();wet.gain.value=.22;
+    master.connect(delay);delay.connect(fb);fb.connect(delay);delay.connect(wet);wet.connect(comp);
+  }
+  ctx.resume();
+  sonando=true;pref='on';try{localStorage.setItem('oraculo-musica','on');}catch(e){}
+  var t=ctx.currentTime;master.gain.cancelScheduledValues(t);
+  master.gain.setValueAtTime(master.gain.value,t);
+  master.gain.linearRampToValueAtTime(.5,t+2.5);
+  pad();temporizadores.push(setTimeout(campana,700));temporizadores.push(setTimeout(cuenco,1800));
+  pintar();
+}
+function parar(){
+  sonando=false;pref='off';try{localStorage.setItem('oraculo-musica','off');}catch(e){}
+  temporizadores.forEach(clearTimeout);temporizadores=[];
+  if(ctx&&master){var t=ctx.currentTime;master.gain.cancelScheduledValues(t);
+    master.gain.setValueAtTime(master.gain.value,t);
+    master.gain.linearRampToValueAtTime(0,t+1.2);}
+  pintar();
+}
+btn.addEventListener('click',function(e){e.stopPropagation();sonando?parar():arrancar();});
+// arranca tras el primer toque en cualquier parte, si no la apagó antes
+function primerToque(){if(pref!=='off'&&!sonando)arrancar();
+  document.removeEventListener('pointerdown',primerToque);}
+document.addEventListener('pointerdown',primerToque);
+// baja el volumen mientras habla la lectora
+setInterval(function(){
+  if(!ctx||!master||!sonando)return;
+  var habla=('speechSynthesis' in window)&&speechSynthesis.speaking;
+  var destino=habla?.12:.5,t=ctx.currentTime;
+  if(Math.abs(master.gain.value-destino)>.02){
+    master.gain.cancelScheduledValues(t);
+    master.gain.setValueAtTime(master.gain.value,t);
+    master.gain.linearRampToValueAtTime(destino,t+.6);}
+},700);
+document.addEventListener('visibilitychange',function(){
+  if(!ctx)return;
+  if(document.hidden)ctx.suspend();else if(sonando)ctx.resume();
+});
+pintar();
+})();
+</script>
 </body>
 </html>
