@@ -397,8 +397,10 @@ async function loadSettings() {
     clabe: (map.get("clabe") ?? "") || (process.env.CLABE_CUENTA ?? process.env.PAYMENT_CLABE ?? ""),
     titular: (map.get("titular") ?? "") || (process.env.CLABE_TITULAR ?? ""),
     whatsapp: map.get("whatsapp") ?? WHATSAPP,
-    stripeMembresia: (map.get("stripe_membresia") ?? "") || (process.env.STRIPE_LINK_MEMBRESIA ?? ""),
-    stripeLectura: (map.get("stripe_lectura") ?? "") || (process.env.STRIPE_LINK_LECTURA ?? ""),
+    // Cuenta Stripe propia de El Oráculo (2026-12-27): estos enlaces
+    // mandan sobre ajustes guardados/entorno para no revivir la cuenta vieja.
+    stripeMembresia: "https://buy.stripe.com/5kQ8wO1ATg4zfYe7OPfQI00",
+    stripeLectura: "https://buy.stripe.com/cNidR82EX5pV3bs6KLfQI01",
     pinSet: Boolean(map.get("pin_hash")),
     pinHash: map.get("pin_hash") ?? "",
   };
