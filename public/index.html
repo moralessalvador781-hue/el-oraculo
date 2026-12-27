@@ -440,27 +440,47 @@ function pintarPerfil(){
   }
 }
 
-// Voz de la lectora: mujer cálida en español
-let ULTIMA_TIRADA=null,CARTA_DIA=null;
+// Voz de la lectora: mujer cálida, humana y suave en español
+let ULTIMA_TIRADA=null,CARTA_DIA=null,VOZ_GEN=0;
 function vozLectora(){
   const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('es'));
-  const pref=['paulina','monica','mónica','luciana','elena','laura','carmen','soledad','female','mujer','google español'];
-  for(const n of pref){const v=vs.find(x=>x.name.toLowerCase().includes(n));if(v)return v;}
-  return vs.find(v=>/mx|419/i.test(v.lang))||vs[0]||null;
+  if(!vs.length)return null;
+  const calidas=['paulina','mónica','monica','luciana','sabina','dalia','renata','elena','laura','carmen','soledad','marisol','ximena','valentina','camila','isabela','google español','microsoft sabina','microsoft dalia'];
+  const masculinas=['jorge','diego','carlos','juan','miguel','pablo','raul','raúl','male','hombre'];
+  let mejor=null,mejorPuntos=-1;
+  for(const v of vs){
+    const nombre=v.name.toLowerCase(),lang=v.lang.toLowerCase();let puntos=0;
+    calidas.forEach((n,i)=>{if(nombre.includes(n))puntos+=100-i;});
+    if(/female|mujer|woman/.test(nombre))puntos+=40;
+    if(/natural|neural|premium|enhanced|mejorada/.test(nombre))puntos+=25;
+    if(lang==='es-mx')puntos+=30;else if(/419|es-us/.test(lang))puntos+=20;else if(lang.startsWith('es'))puntos+=8;
+    if(v.localService)puntos+=5;
+    if(masculinas.some(n=>nombre.includes(n)))puntos-=200;
+    if(puntos>mejorPuntos){mejorPuntos=puntos;mejor=v;}
+  }
+  return mejor;
 }
 function hablar(texto){
   if(!('speechSynthesis' in window)){alert('Tu aparato no tiene voz.');return;}
+  const gen=++VOZ_GEN;
   speechSynthesis.cancel();
-  const partes=String(texto).match(/[^.!?]+[.!?]+/g)||[texto];
-  partes.forEach((frase,i)=>{
-    const u=new SpeechSynthesisUtterance(frase.trim());
-    u.lang='es-MX';const v=vozLectora();if(v)u.voice=v;
-    u.rate=0.92;u.pitch=1.08;u.volume=1;
+  const limpio=String(texto).replace(/\s+/g,' ').trim();
+  const frases=limpio.match(/[^.!?…]+[.!?…]+["»)]?|[^.!?…]+$/g)||[limpio];
+  let i=0;
+  const siguiente=()=>{
+    if(gen!==VOZ_GEN||i>=frases.length)return;
+    const frase=frases[i++].trim();if(!frase){siguiente();return;}
+    const u=new SpeechSynthesisUtterance(frase);
+    const v=vozLectora();if(v){u.voice=v;u.lang=v.lang;}else u.lang='es-MX';
+    u.rate=0.88;u.pitch=1.02;u.volume=0.95;
+    u.onend=()=>{if(gen===VOZ_GEN)setTimeout(siguiente,380);};
+    u.onerror=()=>{if(gen===VOZ_GEN)setTimeout(siguiente,200);};
     speechSynthesis.speak(u);
-  });
+  };
+  setTimeout(siguiente,120);
 }
-function callarVoz(){if('speechSynthesis' in window)speechSynthesis.cancel();}
-if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=()=>vozLectora();
+function callarVoz(){VOZ_GEN++;if('speechSynthesis' in window)speechSynthesis.cancel();}
+if('speechSynthesis' in window){speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>vozLectora();}
 function escucharCartaDia(){
   if(!CARTA_DIA)return;
   hablar('Hola, soy tu lectora. Tu carta de hoy es '+CARTA_DIA.name+(CARTA_DIA.reversed?', al revés':'')+'. '+CARTA_DIA.meaning+' Mi consejo para ti: '+CARTA_DIA.advice);
