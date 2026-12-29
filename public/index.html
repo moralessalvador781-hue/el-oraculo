@@ -32,6 +32,10 @@ label{font-size:.9rem;color:var(--muted)}
 .grid img{width:100%;border-radius:10px}
 .pos{font-size:.8rem;color:var(--gold);text-transform:uppercase;letter-spacing:1px}
 .precio{font-size:2rem;color:var(--gold);font-weight:800}
+.suerte-dia{margin:16px 0 4px;padding:16px 10px;border:2px solid var(--gold);border-radius:16px;background:rgba(232,196,118,.14);box-shadow:0 0 24px rgba(232,196,118,.25)}
+.suerte-dia .suerte-titulo{display:block;font-size:1.05rem;font-weight:800;letter-spacing:.4px;color:var(--gold);text-transform:uppercase}
+.suerte-dia .suerte-numero{display:block;font-size:3.6rem;line-height:1.05;font-weight:900;color:#fff;margin:6px 0}
+.suerte-dia .suerte-color{display:block;font-size:1.55rem;line-height:1.2;font-weight:800;color:#f5d97e;text-transform:capitalize}
 .clabe{font-size:1.35rem;letter-spacing:2px;background:#191238;border:1px dashed var(--gold);border-radius:12px;padding:14px;text-align:center;word-break:break-all}
 .err{color:var(--bad)} .ok{color:var(--ok)}
 .locked{opacity:.75}
@@ -964,13 +968,19 @@ function verHoroscopo(periodo){
   ['dia','semana','mes'].forEach(p=>{
     const b=$('horo-btn-'+p);if(b)b.className=p===periodo?'cta':'ghost';
   });
+  const suerteEtiqueta=periodo==='semana'?'de la semana':periodo==='mes'?'del mes':'del día';
   $('horo-grid').innerHTML=datos.horoscopes.map(h=>`
     <div class="item"><img src="${img(h.signId)}" alt="${h.name}">
     <h3>${h.glyph} ${h.name}</h3><p class="muted">${h.dates} · ${h.element}</p>
     <p><strong>💗 Amor:</strong> ${h.amor}.</p>
     <p><strong>💰 Dinero:</strong> ${h.dinero}.</p>
     <p><strong>✨ Energía:</strong> ${h.energia}.</p>
-    <p class="muted">Número de la suerte: ${h.luckyNumber} · Color: ${h.luckyColor}</p></div>`).join('');
+    <div class="suerte-dia" aria-label="Número de la suerte ${suerteEtiqueta}: ${h.luckyNumber}. Color ${suerteEtiqueta}: ${h.luckyColor}">
+      <span class="suerte-titulo">🍀 Número de la suerte ${suerteEtiqueta}</span>
+      <span class="suerte-numero">${h.luckyNumber}</span>
+      <span class="suerte-titulo">🎨 Color ${suerteEtiqueta}</span>
+      <span class="suerte-color">${h.luckyColor}</span>
+    </div></div>`).join('');
 }
 async function inicio(){
   $('cielo').src=img('_cielo');
